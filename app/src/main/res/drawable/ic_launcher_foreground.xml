@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left ribbon of V -->
+    <path android:pathData="M28,31 L42,31 L56,74 L48,79 C46,80 43,79 42,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="78"
+                android:startX="28"
+                android:startY="31"
+                android:type="linear">
+                <item android:color="#FFC084FC" android:offset="0.0" />
+                <item android:color="#FF9333EA" android:offset="0.6" />
+                <item android:color="#FF6B21A8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Right overlapping glass ribbon of V -->
+    <path android:pathData="M66,31 L80,31 L60,76 C58,80 52,80 50,76 L46,66 L66,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="52"
+                android:endY="79"
+                android:startX="80"
+                android:startY="31"
+                android:type="linear">
+                <item android:color="#FFF5D0FE" android:offset="0.0" />
+                <item android:color="#FFA855F7" android:offset="0.5" />
+                <item android:color="#FF7E22CE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle inner play prism gleam -->
+    <path
+        android:fillAlpha="0.35"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M66,31 L71,31 L55,67 L52,61 Z" />
+</vector>

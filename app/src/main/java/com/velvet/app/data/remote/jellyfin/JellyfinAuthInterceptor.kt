@@ -1,0 +1,183 @@
+package com.velvet.app.data.remote.jellyfin
+
+import android.os.Build
+import com.velvet.app.BuildConfig
+import okhttp3.Interceptor
+import okhttp3.Response
+
+class JellyfinAuthInterceptor(
+    private val deviceIdProvider: () -> String,
+    private val tokenProvider: () -> String,
+) : Interceptor {
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val token = tokenProvider()
+        val deviceId = deviceIdProvider().ifBlank { "velvet-android" }
+        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".replace("\"", "").trim().ifBlank { "Android" }
+
+        val authHeader = buildAuthHeader(
+            client = "Velvet",
+            device = deviceName,
+            deviceId = deviceId,
+            version = BuildConfig.VERSION_NAME,
+            token = token,
+        )
+
+        val request = chain.request().newBuilder()
+            .header("Authorization", authHeader)
+            .header("Accept", "application/json")
+            .build()
+        return chain.proceed(request)
+    }
+
+    companion object {
+        fun buildAuthHeader(
+            client: String,
+            device: String,
+            deviceId: String,
+            version: String,
+            token: String,
+        ): String {
+            val base = "MediaBrowser Client=\"$client\", Device=\"$device\", DeviceId=\"$deviceId\", Version=\"$version\""
+            return if (token.isNotBlank()) "$base, Token=\"$token\"" else base
+        }
+    }
+}
+
+object JellyfinUrlBuilder {
+
+    fun primaryImage(
+        serverUrl: String,
+        itemId: String,
+        tag: String? = null,
+        maxWidth: Int = 460,
+    ): String? {
+        if (serverUrl.isBlank() || itemId.isBlank()) return null
+        val base = serverUrl.trimEnd('/')
+        val tagPart = if (!tag.isNullOrBlank()) "&tag=$tag" else ""
+        return "$base/Items/$itemId/Images/Primary?fillWidth=$maxWidth&quality=90$tagPart"
+    }
+
+    fun backdropImage(
+        serverUrl: String,
+        item: BaseItemDto,
+        maxWidth: Int = 1280,
+    ): String? {
+        if (serverUrl.isBlank()) return null
+        val base = serverUrl.trimEnd('/')
+        val ownTag = item.backdropImageTags.firstOrNull()
+        if (!ownTag.isNullOrBlank()) {
+            return "$base/Items/${item.id}/Images/Backdrop/0?maxWidth=$maxWidth&quality=88&tag=$ownTag"
+        }
+        val parentId = item.parentBackdropItemId ?: item.seriesId
+        val parentTag = item.parentBackdropImageTags.firstOrNull()
+        if (!parentId.isNullOrBlank() && !parentTag.isNullOrBlank()) {
+            return "$base/Items/$parentId/Images/Backdrop/0?maxWidth=$maxWidth&quality=88&tag=$parentTag"
+        }
+        val primaryTag = item.imageTags["Primary"]
+        if (!primaryTag.isNullOrBlank()) {
+            return primaryImage(serverUrl, item.id, primaryTag, maxWidth)
+        }
+        return null
+    }
+
+    fun posterImage(
+        serverUrl: String,
+        item: BaseItemDto,
+        maxWidth: Int = 420,
+    ): String? {
+        if (serverUrl.isBlank()) return null
+        val tag = item.imageTags["Primary"]
+        if (!tag.isNullOrBlank()) {
+            return primaryImage(serverUrl, item.id, tag, maxWidth)
+        }
+        if (!item.seriesId.isNullOrBlank() && !item.seriesPrimaryImageTag.isNullOrBlank()) {
+            return primaryImage(serverUrl, item.seriesId, item.seriesPrimaryImageTag, maxWidth)
+        }
+        return backdropImage(serverUrl, item, maxWidth)
+    }
+
+    fun personImage(
+        serverUrl: String,
+        person: PersonDto,
+        maxWidth: Int = 240,
+    ): String? {
+        if (serverUrl.isBlank() || person.id.isBlank() || person.primaryImageTag.isNullOrBlank()) return null
+        return primaryImage(serverUrl, person.id, person.primaryImageTag, maxWidth)
+    }
+
+    fun directStreamUrl(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String?,
+        accessToken: String,
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        val ms = mediaSourceId ?: itemId
+        return "$base/Videos/$itemId/stream?static=true&mediaSourceId=$ms&api_key=$accessToken"
+    }
+
+    fun hlsTranscodeUrl(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String?,
+        accessToken: String,
+        deviceId: String,
+        playSessionId: String?,
+        maxBitrateBps: Long,
+        audioStreamIndex: Int? = null,
+        subtitleStreamIndex: Int? = null,
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        val ms = mediaSourceId ?: itemId
+        val params = buildList {
+            add("MediaSourceId=$ms")
+            add("DeviceId=$deviceId")
+            add("api_key=$accessToken")
+            add("VideoCodec=h264")
+            add("AudioCodec=aac,mp3")
+            add("VideoBitrate=${(maxBitrateBps - 384_000L).coerceAtLeast(1_000_000L)}")
+            add("AudioBitrate=384000")
+            add("MaxStreamingBitrate=$maxBitrateBps")
+            add("TranscodingMaxAudioChannels=2")
+            add("SegmentContainer=ts")
+            add("MinSegments=1")
+            add("BreakOnNonKeyFrames=true")
+            if (!playSessionId.isNullOrBlank()) add("PlaySessionId=$playSessionId")
+            if (audioStreamIndex != null) add("AudioStreamIndex=$audioStreamIndex")
+            if (subtitleStreamIndex != null) add("SubtitleStreamIndex=$subtitleStreamIndex")
+        }.joinToString("&")
+        return "$base/Videos/$itemId/main.m3u8?$params"
+    }
+
+    fun subtitleUrl(
+        serverUrl: String,
+        itemId: String,
+        mediaSourceId: String,
+        stream: MediaStream,
+        accessToken: String,
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        if (!stream.deliveryUrl.isNullOrBlank()) {
+            val path = stream.deliveryUrl
+            val full = if (path.startsWith("http")) path else "$base$path"
+            return if (full.contains("api_key=")) full else "$full${if (full.contains("?")) "&" else "?"}api_key=$accessToken"
+        }
+        return "$base/Videos/$itemId/$mediaSourceId/Subtitles/${stream.index}/0/Stream.vtt?api_key=$accessToken"
+    }
+
+    fun downloadUrl(
+        serverUrl: String,
+        itemId: String,
+        accessToken: String,
+        maxBitrateMbps: Int = 0,
+    ): String {
+        val base = serverUrl.trimEnd('/')
+        return if (maxBitrateMbps <= 0) {
+            "$base/Items/$itemId/Download?api_key=$accessToken"
+        } else {
+            val bps = maxBitrateMbps * 1_000_000L
+            "$base/Videos/$itemId/stream.mp4?videoCodec=h264&audioCodec=aac&maxStreamingBitrate=$bps&api_key=$accessToken"
+        }
+    }
+}

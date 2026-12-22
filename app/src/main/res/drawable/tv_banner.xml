@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Pure OLED Black Banner Backdrop with Ambient Velvet Glow -->
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="115"
+                android:centerY="90"
+                android:gradientRadius="190"
+                android:type="radial">
+                <item android:color="#FF240D42" android:offset="0.0" />
+                <item android:color="#FF090412" android:offset="0.55" />
+                <item android:color="#FF000000" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Glass Pill Container -->
+    <path
+        android:fillAlpha="0.08"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48,36 h224 a18,18 0 0 1 18,18 v72 a18,18 0 0 1 -18,18 h-224 a18,18 0 0 1 -18,-18 v-72 a18,18 0 0 1 18,-18 z"
+        android:strokeAlpha="0.22"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.2" />
+    <!-- Velvet Emblem on Left -->
+    <path android:pathData="M78,56 L96,56 L115,116 L104,122 C101,123 97,122 96,118 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="112"
+                android:endY="122"
+                android:startX="78"
+                android:startY="56"
+                android:type="linear">
+                <item android:color="#FFC084FC" android:offset="0.0" />
+                <item android:color="#FF9333EA" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M130,56 L148,56 L121,119 C118,125 110,125 107,119 L102,106 L130,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="110"
+                android:endY="122"
+                android:startX="148"
+                android:startY="56"
+                android:type="linear">
+                <item android:color="#FFF5D0FE" android:offset="0.0" />
+                <item android:color="#FFA855F7" android:offset="0.55" />
+                <item android:color="#FF6B21A8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Stylized geometric VELVET bars -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M168,74 h54 a3,3 0 0 1 0,6 h-54 a3,3 0 0 1 0,-6 z" />
+    <path
+        android:fillAlpha="0.7"
+        android:fillColor="#FFD8B4FE"
+        android:pathData="M168,90 h86 a3,3 0 0 1 0,6 h-86 a3,3 0 0 1 0,-6 z" />
+    <path
+        android:fillAlpha="0.4"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M168,106 h42 a2.5,2.5 0 0 1 0,5 h-42 a2.5,2.5 0 0 1 0,-5 z" />
+</vector>

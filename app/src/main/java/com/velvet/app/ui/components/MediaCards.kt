@@ -77,7 +77,7 @@ fun VelvetPosterCard(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "posterScale",
     )
-    val cardShape = RoundedCornerShape(8.dp)
+    val cardShape = RoundedCornerShape(4.dp)
 
     val combinedMeta = remember(subtitle, rating) {
         buildList {
@@ -239,7 +239,7 @@ fun ContinueWatchingCard(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "continueScale",
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(5.dp)
 
     Column(
         modifier = modifier

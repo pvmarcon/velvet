@@ -16,14 +16,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -31,12 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velvet.app.ui.theme.VelvetColors
 import com.velvet.app.ui.theme.VelvetPalette
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Velvet Mathematical Astrolabe / Nabla Sigil (∇ + ∀ + celestial compass geometry).
- * Scales cleanly from 20dp nav marks up to full-screen hero branding.
+ * Velvet Occult Triple-Cross V Sigil — inspired by Thee Temple ov Psychick Youth,
+ * Industrial Records austerity, Swans monoliths, and Neofolk woodcut symmetry.
  */
 @Composable
 fun VelvetEmblem(
@@ -45,182 +43,172 @@ fun VelvetEmblem(
     animatedGlow: Boolean = false,
 ) {
     val palette = VelvetColors.current
-    val infiniteTransition = rememberInfiniteTransition(label = "velvetAstrolabe")
-    val slowDrift by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (animatedGlow) 360f else 0f,
+    val infiniteTransition = rememberInfiniteTransition(label = "velvetPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = if (animatedGlow) 0.55f else 1f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 48_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
         ),
-        label = "slowDrift",
+        label = "pulseAlpha",
     )
 
     Canvas(modifier = modifier.size(size)) {
-        drawVelvetSigil(
+        drawVelvetOccultSigil(
             palette = palette,
-            ringRotationDeg = slowDrift,
+            accentIntensity = pulseAlpha,
         )
     }
 }
 
-internal fun DrawScope.drawVelvetSigil(
+internal fun DrawScope.drawVelvetOccultSigil(
     palette: VelvetPalette,
-    ringRotationDeg: Float = 0f,
+    accentIntensity: Float = 1f,
 ) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
     val cy = h * 0.5f
     val unit = minOf(w, h)
-    val outerRadius = unit * 0.44f
-    val innerCircleRadius = unit * 0.145f
-    val hairline = (unit * 0.017f).coerceAtLeast(1.1f)
-    val primaryStroke = (unit * 0.052f).coerceAtLeast(2.0f)
-    val secondaryStroke = (unit * 0.025f).coerceAtLeast(1.25f)
+    val bone = palette.textPrimary
+    val ritualAccent = palette.accent.copy(alpha = accentIntensity.coerceIn(0f, 1f))
 
-    // Outer celestial astrolabe ring + subtle compass graduations
-    rotate(degrees = ringRotationDeg, pivot = Offset(cx, cy)) {
-        drawCircle(
-            color = Color(0xFFE4E4E7).copy(alpha = 0.30f),
-            radius = outerRadius,
-            center = Offset(cx, cy),
-            style = Stroke(width = hairline),
-        )
+    val sealRadius = unit * 0.43f
+    val hairline = (unit * 0.018f).coerceAtLeast(1.0f)
+    val spineWidth = (unit * 0.044f).coerceAtLeast(1.8f)
+    val barWidth = (unit * 0.036f).coerceAtLeast(1.4f)
+    val vWidth = (unit * 0.052f).coerceAtLeast(2.0f)
 
-        // 4 cardinal compass ticks
-        val cardinalLen = unit * 0.055f
-        for (deg in listOf(0, 90, 180, 270)) {
-            val rad = Math.toRadians(deg.toDouble())
-            val start = Offset(
-                cx + (outerRadius - cardinalLen * 0.45f) * cos(rad).toFloat(),
-                cy + (outerRadius - cardinalLen * 0.45f) * sin(rad).toFloat(),
-            )
-            val end = Offset(
-                cx + (outerRadius + cardinalLen * 0.55f) * cos(rad).toFloat(),
-                cy + (outerRadius + cardinalLen * 0.55f) * sin(rad).toFloat(),
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = start,
-                end = end,
-                strokeWidth = hairline * 1.15f,
-                cap = StrokeCap.Round,
-            )
-        }
+    // Fractured ritual seal circle (two opposing arcs broken at polar openings)
+    val sealTopLeft = Offset(cx - sealRadius, cy - sealRadius)
+    val sealSize = Size(sealRadius * 2f, sealRadius * 2f)
+    drawArc(
+        color = bone.copy(alpha = 0.34f),
+        startAngle = -68f,
+        sweepAngle = 136f,
+        useCenter = false,
+        topLeft = sealTopLeft,
+        size = sealSize,
+        style = Stroke(width = hairline, cap = StrokeCap.Butt),
+    )
+    drawArc(
+        color = bone.copy(alpha = 0.34f),
+        startAngle = 112f,
+        sweepAngle = 136f,
+        useCenter = false,
+        topLeft = sealTopLeft,
+        size = sealSize,
+        style = Stroke(width = hairline, cap = StrokeCap.Butt),
+    )
 
-        // 4 subtle diagonal sacred-geometry notches
-        val diagLen = unit * 0.04f
-        for (deg in listOf(45, 135, 225, 315)) {
-            val rad = Math.toRadians(deg.toDouble())
-            val start = Offset(
-                cx + (outerRadius - diagLen) * cos(rad).toFloat(),
-                cy + (outerRadius - diagLen) * sin(rad).toFloat(),
-            )
-            val end = Offset(
-                cx + outerRadius * cos(rad).toFloat(),
-                cy + outerRadius * sin(rad).toFloat(),
-            )
-            drawLine(
-                color = palette.accentSoft.copy(alpha = 0.32f),
-                start = start,
-                end = end,
-                strokeWidth = hairline * 0.9f,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-
-    // Subtle vertical meridian axis
+    // Vertical ritual spine
+    val spineTop = cy - unit * 0.45f
+    val spineBottom = cy + unit * 0.45f
     drawLine(
-        color = Color.White.copy(alpha = 0.16f),
-        start = Offset(cx, cy - outerRadius * 0.72f),
-        end = Offset(cx, cy + outerRadius * 0.72f),
-        strokeWidth = hairline * 0.85f,
+        color = bone,
+        start = Offset(cx, spineTop),
+        end = Offset(cx, spineBottom),
+        strokeWidth = spineWidth,
+        cap = StrokeCap.Square,
     )
 
-    // Ancient horizon chord / Universal Quantifier bar (∀)
-    val chordY = cy - unit * 0.085f
+    // Triple occult crossbars (Psychick Cross lineage)
+    val bar1Y = cy - unit * 0.31f
+    val bar2Y = cy - unit * 0.14f
+    val bar3Y = cy + unit * 0.04f
+
     drawLine(
-        color = palette.accentSoft.copy(alpha = 0.42f),
-        start = Offset(cx - unit * 0.29f, chordY),
-        end = Offset(cx + unit * 0.29f, chordY),
-        strokeWidth = hairline * 1.05f,
-        cap = StrokeCap.Round,
+        color = bone,
+        start = Offset(cx - unit * 0.15f, bar1Y),
+        end = Offset(cx + unit * 0.15f, bar1Y),
+        strokeWidth = barWidth,
+        cap = StrokeCap.Square,
     )
-
-    // Inscribed tangent geometry circle
-    drawCircle(
-        color = Color(0xFFE4E4E7).copy(alpha = 0.50f),
-        radius = innerCircleRadius,
-        center = Offset(cx, cy - unit * 0.04f),
-        style = Stroke(width = hairline * 1.1f),
-    )
-
-    // Upper Nabla (∇) closing hairline
-    val topY = cy - unit * 0.255f
-    val apexY = cy + unit * 0.34f
-    val outerHalfSpan = unit * 0.34f
     drawLine(
-        color = Color.White.copy(alpha = 0.42f),
-        start = Offset(cx - outerHalfSpan * 0.80f, topY),
-        end = Offset(cx + outerHalfSpan * 0.80f, topY),
-        strokeWidth = hairline * 1.15f,
-        cap = StrokeCap.Round,
+        color = bone,
+        start = Offset(cx - unit * 0.30f, bar2Y),
+        end = Offset(cx + unit * 0.30f, bar2Y),
+        strokeWidth = barWidth * 1.1f,
+        cap = StrokeCap.Square,
+    )
+    drawLine(
+        color = ritualAccent,
+        start = Offset(cx - unit * 0.17f, bar3Y),
+        end = Offset(cx + unit * 0.17f, bar3Y),
+        strokeWidth = barWidth,
+        cap = StrokeCap.Square,
     )
 
-    // Primary Nabla / V monogram vector
-    val outerV = Path().apply {
-        moveTo(cx - outerHalfSpan, topY)
-        lineTo(cx, apexY)
-        lineTo(cx + outerHalfSpan, topY)
+    // Monolithic angular Velvet 'V' intersecting the triple cross
+    val vTopY = cy - unit * 0.23f
+    val vApexY = cy + unit * 0.37f
+    val vHalf = unit * 0.33f
+    val vPath = Path().apply {
+        moveTo(cx - vHalf, vTopY)
+        lineTo(cx, vApexY)
+        lineTo(cx + vHalf, vTopY)
     }
     drawPath(
-        path = outerV,
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.White, Color(0xFFE4E4E7), palette.accentSoft),
-            startY = topY,
-            endY = apexY,
-        ),
-        style = Stroke(
-            width = primaryStroke,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Miter,
-        ),
+        path = vPath,
+        color = bone,
+        style = Stroke(width = vWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
     )
 
-    // Inner precision V echo (architectural double-line)
-    val innerHalfSpan = unit * 0.215f
-    val innerTopY = topY + unit * 0.045f
-    val innerApexY = cy + unit * 0.175f
-    val innerV = Path().apply {
-        moveTo(cx - innerHalfSpan, innerTopY)
-        lineTo(cx, innerApexY)
-        lineTo(cx + innerHalfSpan, innerTopY)
+    // Woodcut angular serifs at top of V
+    val serifHalf = unit * 0.055f
+    drawLine(
+        color = bone,
+        start = Offset(cx - vHalf - serifHalf, vTopY),
+        end = Offset(cx - vHalf + serifHalf, vTopY),
+        strokeWidth = barWidth * 0.85f,
+        cap = StrokeCap.Square,
+    )
+    drawLine(
+        color = bone,
+        start = Offset(cx + vHalf - serifHalf, vTopY),
+        end = Offset(cx + vHalf + serifHalf, vTopY),
+        strokeWidth = barWidth * 0.85f,
+        cap = StrokeCap.Square,
+    )
+
+    // Hollow ritual diamond / eye at the central nexus
+    val d = unit * 0.082f
+    val diamond = Path().apply {
+        moveTo(cx, bar2Y - d)
+        lineTo(cx + d, bar2Y)
+        lineTo(cx, bar2Y + d)
+        lineTo(cx - d, bar2Y)
+        close()
     }
+    drawPath(path = diamond, color = Color.Black)
     drawPath(
-        path = innerV,
-        color = palette.accent.copy(alpha = 0.78f),
-        style = Stroke(
-            width = secondaryStroke,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Miter,
-        ),
+        path = diamond,
+        color = ritualAccent,
+        style = Stroke(width = barWidth * 0.78f, join = StrokeJoin.Miter),
     )
 
-    // Central mathematical origin singularity
-    drawCircle(
-        color = Color.White,
-        radius = (unit * 0.036f).coerceAtLeast(1.8f),
-        center = Offset(cx, cy - unit * 0.04f),
-    )
+    // Core bone dot inside nexus
+    val core = unit * 0.022f
+    val innerDiamond = Path().apply {
+        moveTo(cx, bar2Y - core)
+        lineTo(cx + core, bar2Y)
+        lineTo(cx, bar2Y + core)
+        lineTo(cx - core, bar2Y)
+        close()
+    }
+    drawPath(path = innerDiamond, color = bone)
 
-    // Lower apex vertex point
-    drawCircle(
-        color = palette.accentSoft,
-        radius = (unit * 0.024f).coerceAtLeast(1.2f),
-        center = Offset(cx, apexY),
-    )
+    // Lower spearhead barb at foot of spine
+    val barb = unit * 0.044f
+    val barbPath = Path().apply {
+        moveTo(cx, spineBottom - barb)
+        lineTo(cx + barb * 0.75f, spineBottom)
+        lineTo(cx, spineBottom + barb)
+        lineTo(cx - barb * 0.75f, spineBottom)
+        close()
+    }
+    drawPath(path = barbPath, color = ritualAccent)
 }
 
 @Composable
@@ -234,15 +222,16 @@ fun VelvetWordmark(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         VelvetEmblem(size = emblemSize, animatedGlow = animatedGlow)
         Text(
-            text = "Velvet",
+            text = "VELVET",
             color = palette.textPrimary,
             fontSize = fontSize,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.2).sp,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 3.2.sp,
         )
     }
 }

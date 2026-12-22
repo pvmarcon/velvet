@@ -59,12 +59,12 @@ import androidx.compose.ui.unit.sp
 import com.velvet.app.ui.theme.VelvetColors
 
 /**
- * Pure OLED #000000 backdrop with an ultra-restrained Linear top wash (no neon corner blobs).
+ * Pure OLED #000000 backdrop with ultra-subtle industrial analog tape scanlines and restrained top wash.
  */
 @Composable
 fun AmbientOledBackdrop(
     modifier: Modifier = Modifier,
-    topGlowIntensity: Float = 0.08f,
+    topGlowIntensity: Float = 0.06f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = VelvetColors.current
@@ -78,7 +78,7 @@ fun AmbientOledBackdrop(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .height(220.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -89,18 +89,35 @@ fun AmbientOledBackdrop(
                     ),
             )
         }
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp),
+        ) {
+            val step = 6.dp.toPx()
+            var y = step
+            while (y < size.height) {
+                val fade = (1f - (y / size.height)) * 0.028f
+                drawLine(
+                    color = Color(0xFFECEAE4).copy(alpha = fade),
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                    strokeWidth = 0.5.dp.toPx(),
+                )
+                y += step
+            }
+        }
         content()
     }
 }
 
 /**
- * Linear + Apple hairline frosted dark glass container.
- * Uses architectural 12dp radii and razor-thin 0.5dp top-lit borders instead of heavy bubbly pills.
+ * Industrial / Linear frosted dark glass container: razor-sharp 6dp corners and 0.5dp steel hairlines.
  */
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(6.dp),
     strong: Boolean = false,
     focused: Boolean = false,
     borderWidth: Dp = 0.5.dp,
@@ -112,13 +129,13 @@ fun GlassPanel(
     val borderBrush = remember(palette, focused) {
         if (focused) {
             Brush.verticalGradient(
-                colors = listOf(palette.glassBorderFocused, palette.accent.copy(alpha = 0.65f)),
+                colors = listOf(palette.glassBorderFocused, palette.accent.copy(alpha = 0.7f)),
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.14f),
-                    Color.White.copy(alpha = 0.05f),
+                    Color(0xFFECEAE4).copy(alpha = 0.16f),
+                    Color(0xFFECEAE4).copy(alpha = 0.05f),
                 ),
             )
         }
@@ -135,7 +152,7 @@ fun GlassPanel(
 }
 
 /**
- * Linear-style grouped section container with uppercase tracking label and hairline dividers.
+ * Industrial monograph grouped section container with esoteric ╪ prefix and hairline dividers.
  */
 @Composable
 fun LinearSectionGroup(
@@ -149,15 +166,15 @@ fun LinearSectionGroup(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = title.uppercase(),
+            text = "╪  ${title.uppercase()}",
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted,
-            letterSpacing = 1.2.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            letterSpacing = 1.6.sp,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
         GlassPanel(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(6.dp),
             contentPadding = PaddingValues(0.dp),
         ) {
             Column(
@@ -204,11 +221,11 @@ fun VelvetPrimaryButton(
         label = "btnScale",
     )
 
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(5.dp)
     val bgColor = when {
-        !enabled -> Color(0x1FFFFFFF)
+        !enabled -> Color(0x1FECEAE4)
         useAccentFill -> palette.accent
-        else -> Color(0xFFF5F5F7)
+        else -> Color(0xFFECEAE4)
     }
     val contentColor = when {
         !enabled -> palette.textMuted
@@ -223,7 +240,7 @@ fun VelvetPrimaryButton(
             .background(bgColor)
             .border(
                 width = if (isFocused) 1.5.dp else 0.5.dp,
-                color = if (isFocused) palette.accent else Color.White.copy(alpha = 0.18f),
+                color = if (isFocused) palette.accent else Color(0xFFECEAE4).copy(alpha = 0.22f),
                 shape = shape,
             )
             .focusable(enabled = enabled, interactionSource = interactionSource)
@@ -245,11 +262,11 @@ fun VelvetPrimaryButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
             Text(
-                text = text,
+                text = text.uppercase(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
@@ -261,7 +278,7 @@ fun VelvetPrimaryButton(
 }
 
 /**
- * Quiet frosted glass secondary button (Linear/Apple style).
+ * Quiet frosted dark glass secondary button.
  */
 @Composable
 fun VelvetGlassButton(
@@ -288,7 +305,7 @@ fun VelvetGlassButton(
 
     val contentColor = when {
         !enabled -> palette.textMuted
-        accentTint -> palette.accentSoft
+        accentTint -> palette.accent
         else -> palette.textPrimary
     }
 
@@ -302,7 +319,7 @@ fun VelvetGlassButton(
                 indication = null,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(5.dp),
         strong = isFocused || accentTint,
         focused = isFocused,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
@@ -317,11 +334,11 @@ fun VelvetGlassButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
             Text(
-                text = text,
+                text = text.uppercase(),
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
                 maxLines = 1,
@@ -364,7 +381,7 @@ fun VelvetGlassIconButton(
                 indication = null,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(5.dp),
         strong = active || isFocused,
         focused = isFocused,
         contentPadding = PaddingValues(0.dp),
@@ -372,16 +389,16 @@ fun VelvetGlassIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) palette.accentSoft else palette.textPrimary,
+            tint = if (active) palette.accent else palette.textPrimary,
             modifier = Modifier
-                .size(19.dp)
+                .size(18.dp)
                 .align(Alignment.Center),
         )
     }
 }
 
 /**
- * Linear-style crisp segmented filter chip (8dp corners, subtle monochrome highlight).
+ * Stark industrial catalog filter chip (4dp corners, crisp hairline border).
  */
 @Composable
 fun VelvetGlassChip(
@@ -396,20 +413,20 @@ fun VelvetGlassChip(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val bgColor by animateColorAsState(
         targetValue = when {
-            selected -> Color(0xFF1D1D22)
-            isFocused -> Color(0xFF16161B)
-            else -> Color(0xFF0A0A0D)
+            selected -> Color(0xFF1A191B)
+            isFocused -> Color(0xFF141416)
+            else -> Color(0xFF070708)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "chipBg",
     )
     val borderColor by animateColorAsState(
         targetValue = when {
             isFocused -> palette.glassBorderFocused
-            selected -> Color.White.copy(alpha = 0.24f)
-            else -> Color.White.copy(alpha = 0.08f)
+            selected -> palette.accent.copy(alpha = 0.72f)
+            else -> Color(0xFFECEAE4).copy(alpha = 0.10f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "chipBorder",
     )
 
@@ -421,12 +438,12 @@ fun VelvetGlassChip(
                 indication = null,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(4.dp),
         color = bgColor,
         border = BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -439,8 +456,8 @@ fun VelvetGlassChip(
                 )
             }
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) palette.textPrimary else palette.textSecondary,
                 maxLines = 1,
@@ -468,7 +485,7 @@ fun VelvetTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        label = { Text(label, color = palette.textSecondary, style = MaterialTheme.typography.labelMedium) },
+        label = { Text(label.uppercase(), color = palette.textSecondary, style = MaterialTheme.typography.labelSmall) },
         placeholder = { Text(placeholder, color = palette.textMuted, style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = leadingIcon?.let {
             { Icon(it, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp)) }
@@ -478,12 +495,12 @@ fun VelvetTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(5.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Color.White.copy(alpha = 0.34f),
-            unfocusedBorderColor = Color.White.copy(alpha = 0.10f),
-            focusedContainerColor = Color(0xFF0C0C10),
-            unfocusedContainerColor = Color(0xFF09090C),
+            focusedBorderColor = Color(0xFFECEAE4).copy(alpha = 0.42f),
+            unfocusedBorderColor = Color(0xFFECEAE4).copy(alpha = 0.12f),
+            focusedContainerColor = Color(0xFF0A0A0B),
+            unfocusedContainerColor = Color(0xFF070708),
             focusedTextColor = palette.textPrimary,
             unfocusedTextColor = palette.textPrimary,
             cursorColor = palette.accent,

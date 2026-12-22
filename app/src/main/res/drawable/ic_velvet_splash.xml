@@ -1,87 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="200dp"
     android:height="200dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer Celestial Astrolabe Ring -->
+    <!-- Fractured Occult Seal Circle -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z"
-        android:strokeAlpha="0.30"
-        android:strokeColor="#FFE4E4E7"
-        android:strokeWidth="0.95" />
-
-    <!-- Cardinal Compass Ticks -->
+        android:pathData="M61.5,27 A28,28 0 0,1 61.5,81"
+        android:strokeAlpha="0.32"
+        android:strokeColor="#FFECEAE4"
+        android:strokeWidth="1.0" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,23 L54,29 M54,79 L54,85 M23,54 L29,54 M79,54 L85,54"
-        android:strokeAlpha="0.50"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
+        android:pathData="M46.5,81 A28,28 0 0,1 46.5,27"
+        android:strokeAlpha="0.32"
+        android:strokeColor="#FFECEAE4"
         android:strokeWidth="1.0" />
 
-    <!-- Horizon Chord (∀) -->
+    <!-- Central Vertical Ritual Spine -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M35.5,48 L72.5,48"
-        android:strokeAlpha="0.38"
-        android:strokeColor="#FFC4B5FD"
-        android:strokeLineCap="round"
-        android:strokeWidth="0.95" />
+        android:pathData="M54,22.5 L54,85.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.3" />
 
-    <!-- Inscribed Tangent Circle -->
+    <!-- Triple Crossbars -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,42 A8.5,8.5 0 1,0 54,59 A8.5,8.5 0 1,0 54,42 Z"
-        android:strokeAlpha="0.48"
-        android:strokeColor="#FFE4E4E7"
-        android:strokeWidth="1.0" />
+        android:pathData="M44.5,31.5 L63.5,31.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="1.9" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.5,42.5 L72.5,42.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.1" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43.5,54 L64.5,54"
+        android:strokeColor="#FFDC2626"
+        android:strokeLineCap="square"
+        android:strokeWidth="1.9" />
 
-    <!-- Primary Nabla / V Monogram -->
+    <!-- Monolithic Velvet V -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M32.5,38 L54,74.5 L75.5,38"
-        android:strokeLineCap="round"
+        android:pathData="M33,36.5 L54,78 L75,36.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
         android:strokeLineJoin="miter"
-        android:strokeWidth="2.8">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:endX="54"
-                android:endY="75"
-                android:startX="32"
-                android:startY="38"
-                android:type="linear">
-                <item android:color="#FFFFFFFF" android:offset="0.0" />
-                <item android:color="#FFE4E4E7" android:offset="0.62" />
-                <item android:color="#FFC4B5FD" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Upper Nabla Closing Hairline -->
+        android:strokeWidth="2.7" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M36.5,38 L71.5,38"
-        android:strokeAlpha="0.40"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="1.05" />
+        android:pathData="M30,36.5 L37,36.5 M71,36.5 L78,36.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="1.7" />
 
-    <!-- Inner Precision Echo -->
+    <!-- Center Ritual Diamond -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M40.5,41 L54,64 L67.5,41"
-        android:strokeAlpha="0.62"
-        android:strokeColor="#FFA78BFA"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="miter"
-        android:strokeWidth="1.25" />
-
-    <!-- Central Origin Singularity -->
+        android:fillColor="#FF000000"
+        android:pathData="M54,37.5 L59,42.5 L54,47.5 L49,42.5 Z"
+        android:strokeColor="#FFDC2626"
+        android:strokeWidth="1.4" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,48.2 A2.3,2.3 0 1,0 54,52.8 A2.3,2.3 0 1,0 54,48.2 Z" />
+        android:fillColor="#FFECEAE4"
+        android:pathData="M54,41 L55.5,42.5 L54,44 L52.5,42.5 Z" />
 </vector>

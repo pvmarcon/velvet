@@ -19,39 +19,41 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velvet.app.ui.theme.VelvetColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.cos
 import kotlin.math.sin
 
-private val PrecisionOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-private val HarmonicEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val BrutalEase = CubicBezierEasing(0.14f, 1f, 0.28f, 1f)
 
 /**
- * Choreographed geometric construction splash screen:
- * 1. Singularity origin & orthogonal mathematical drafting axes appear in pure OLED black.
- * 2. Outer celestial astrolabe ring traces 360° while degree graduations rotate into cardinal alignment.
- * 3. Twin Nabla / V vectors draft synchronously to the lower apex; inscribed tangent circle & ∀ chord lock in.
- * 4. Harmonic resonance ring pulses once while temporary drafting guides dissolve, revealing the finished Velvet Sigil.
+ * Ritual-Industrial / Noise / Neofolk Splash Transmission:
+ * 1. Analog tape-floor noise & oscilloscope flicker engage over dead #000000 black.
+ * 2. Vertical ritual spine & triple occult crossbars (TOPY Psychick Cross lineage) stamp into space.
+ * 3. Twin monolithic Velvet V chevrons + fractured seal ring lock into place.
+ * 4. Brief raw industrial signal micro-glitch (chromatic bone/oxblood offset) snaps into Swans-like stillness.
+ * 5. Stark Neofolk Serif "VELVET" & Industrial catalog mark "╪  VLV · 23  ╪" appear.
  */
 @Composable
 fun VelvetSplashScreen(
@@ -60,46 +62,75 @@ fun VelvetSplashScreen(
     val palette = VelvetColors.current
     val currentOnFinished by rememberUpdatedState(onFinished)
 
-    val originAlpha = remember { Animatable(0f) }
-    val draftingGuideProgress = remember { Animatable(0f) }
-    val draftingGuideAlpha = remember { Animatable(1f) }
-    val outerRingSweep = remember { Animatable(0f) }
-    val astrolabeRotation = remember { Animatable(-28f) }
-    val sigilTrace = remember { Animatable(0f) }
-    val innerGeometryProgress = remember { Animatable(0f) }
-    val harmonicPulse = remember { Animatable(0f) }
+    val noiseAlpha = remember { Animatable(0f) }
+    val spineProgress = remember { Animatable(0f) }
+    val bar1Progress = remember { Animatable(0f) }
+    val bar2Progress = remember { Animatable(0f) }
+    val bar3Progress = remember { Animatable(0f) }
+    val sealArcProgress = remember { Animatable(0f) }
+    val vTraceProgress = remember { Animatable(0f) }
+    val nexusAlpha = remember { Animatable(0f) }
     val wordmarkAlpha = remember { Animatable(0f) }
-    val wordmarkOffsetY = remember { Animatable(10f) }
+    val wordmarkOffsetY = remember { Animatable(8f) }
     val exitAlpha = remember { Animatable(1f) }
 
+    var noiseTick by remember { mutableIntStateOf(0) }
+    var glitchShiftPx by remember { mutableFloatStateOf(0f) }
+    var glitchFlashAlpha by remember { mutableFloatStateOf(0f) }
+
     LaunchedEffect(Unit) {
-        // Phase 1: Singularity origin & mathematical axes
-        launch { originAlpha.animateTo(1f, tween(340, easing = PrecisionOut)) }
-        launch { draftingGuideProgress.animateTo(1f, tween(520, easing = PrecisionOut)) }
+        // Analog tape static ticker during opening signal phase
+        val noiseTicker = launch {
+            repeat(18) { step ->
+                noiseTick = step
+                delay(42)
+            }
+        }
 
-        // Phase 2: Astrolabe ring trace & angular calibration
-        delay(140)
-        launch { outerRingSweep.animateTo(1f, tween(760, easing = PrecisionOut)) }
-        launch { astrolabeRotation.animateTo(0f, tween(980, easing = PrecisionOut)) }
+        // Phase 1: Signal engages
+        launch { noiseAlpha.animateTo(1f, tween(220)) }
+        delay(120)
 
-        // Phase 3: Nabla / V sigil drafting toward apex
+        // Phase 2: Vertical ritual spine slashes downward + fractured seal traces
+        launch { spineProgress.animateTo(1f, tween(460, easing = BrutalEase)) }
+        launch { sealArcProgress.animateTo(1f, tween(780, easing = BrutalEase)) }
+
+        // Staggered triple occult crossbars snapping outward from the spine
+        delay(180)
+        launch { bar1Progress.animateTo(1f, tween(300, easing = BrutalEase)) }
+        delay(100)
+        launch { bar2Progress.animateTo(1f, tween(340, easing = BrutalEase)) }
+        delay(110)
+        launch { bar3Progress.animateTo(1f, tween(300, easing = BrutalEase)) }
+
+        // Phase 3: Monolithic V chevrons trace down + nexus eye locks
+        delay(80)
+        launch { vTraceProgress.animateTo(1f, tween(520, easing = BrutalEase)) }
         delay(320)
-        launch { sigilTrace.animateTo(1f, tween(680, easing = HarmonicEase)) }
+        launch { nexusAlpha.animateTo(1f, tween(260)) }
+        launch { noiseAlpha.animateTo(0.14f, tween(360)) }
 
-        delay(260)
-        launch { innerGeometryProgress.animateTo(1f, tween(560, easing = PrecisionOut)) }
+        // Phase 4: Raw 3-frame industrial feedback micro-glitch lock (Throbbing Gristle / Boris energy)
+        delay(190)
+        glitchShiftPx = 7f
+        glitchFlashAlpha = 0.42f
+        delay(42)
+        glitchShiftPx = -5f
+        glitchFlashAlpha = 0.18f
+        delay(38)
+        glitchShiftPx = 2.5f
+        glitchFlashAlpha = 0.08f
+        delay(32)
+        glitchShiftPx = 0f
+        glitchFlashAlpha = 0f
+        noiseTicker.cancel()
 
-        // Phase 4: Vertex convergence resonance + dissolve temporary construction guides
-        delay(340)
-        launch { harmonicPulse.animateTo(1f, tween(780, easing = PrecisionOut)) }
-        launch { draftingGuideAlpha.animateTo(0f, tween(520)) }
+        // Phase 5: Austere Neofolk Serif wordmark & TOPY/Industrial catalog signature
+        launch { wordmarkAlpha.animateTo(1f, tween(460, easing = BrutalEase)) }
+        launch { wordmarkOffsetY.animateTo(0f, tween(480, easing = BrutalEase)) }
 
-        // Phase 5: Architectural monograph wordmark reveal
-        launch { wordmarkAlpha.animateTo(1f, tween(480, easing = PrecisionOut)) }
-        launch { wordmarkOffsetY.animateTo(0f, tween(520, easing = PrecisionOut)) }
-
-        delay(880)
-        exitAlpha.animateTo(0f, tween(240))
+        delay(860)
+        exitAlpha.animateTo(0f, tween(220))
         currentOnFinished()
     }
 
@@ -110,340 +141,312 @@ fun VelvetSplashScreen(
             .alpha(exitAlpha.value),
         contentAlignment = Alignment.Center,
     ) {
+        // Full-screen subtle analog tape scanlines + brief oscilloscope noise floor
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val bone = palette.textPrimary
+            val nAlpha = noiseAlpha.value
+
+            // Permanent ultra-faint darkroom horizontal film/tape lines
+            val scanStep = 5.dp.toPx()
+            var sy = 0f
+            while (sy < size.height) {
+                drawLine(
+                    color = bone.copy(alpha = 0.025f + glitchFlashAlpha * 0.06f),
+                    start = Offset(0f, sy),
+                    end = Offset(size.width, sy),
+                    strokeWidth = 0.5.dp.toPx(),
+                )
+                sy += scanStep
+            }
+
+            // Analog oscilloscope interference wave during initial signal lock
+            if (nAlpha > 0.02f) {
+                val midY = size.height * 0.46f
+                val wavePath = Path()
+                val segments = 64
+                val dx = size.width / segments
+                for (i in 0..segments) {
+                    val x = i * dx
+                    val env = sin((i.toFloat() / segments) * Math.PI).toFloat()
+                    val harmonic = sin((i * 0.85 + noiseTick * 2.3)).toFloat() * 9.dp.toPx()
+                    val grit = (((i * 37 + noiseTick * 97) % 19) - 9) * 1.15f
+                    val y = midY + (harmonic + grit) * env * nAlpha
+                    if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                }
+                drawPath(
+                    path = wavePath,
+                    color = bone.copy(alpha = 0.16f * nAlpha),
+                    style = Stroke(width = 0.85.dp.toPx()),
+                )
+            }
+
+            // Industrial corner registration crosshairs
+            val margin = 28.dp.toPx()
+            val cross = 6.dp.toPx()
+            val regColor = bone.copy(alpha = 0.22f)
+            val corners = listOf(
+                Offset(margin, margin),
+                Offset(size.width - margin, margin),
+                Offset(margin, size.height - margin),
+                Offset(size.width - margin, size.height - margin),
+            )
+            corners.forEach { pt ->
+                drawLine(regColor, Offset(pt.x - cross, pt.y), Offset(pt.x + cross, pt.y), 0.75.dp.toPx())
+                drawLine(regColor, Offset(pt.x, pt.y - cross), Offset(pt.x, pt.y + cross), 0.75.dp.toPx())
+            }
+
+            // Momentary glitch horizontal tear flash
+            if (glitchFlashAlpha > 0.01f) {
+                val tearY = size.height * 0.45f + (glitchShiftPx * 4f)
+                drawLine(
+                    color = palette.accent.copy(alpha = glitchFlashAlpha * 0.85f),
+                    start = Offset(0f, tearY),
+                    end = Offset(size.width, tearY),
+                    strokeWidth = 1.4.dp.toPx(),
+                )
+            }
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
-                modifier = Modifier.size(216.dp),
+                modifier = Modifier.size(220.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w * 0.5f
-                    val cy = h * 0.5f
-                    val unit = minOf(w, h) * 0.68f
-                    val outerRadius = unit * 0.44f
-                    val astrolabeOrbitRadius = unit * 0.56f
-                    val innerCircleRadius = unit * 0.145f
-                    val hairline = 1.15.dp.toPx()
-                    val fineGuide = 0.75.dp.toPx()
-                    val primaryStroke = 2.8.dp.toPx()
-                    val secondaryStroke = 1.4.dp.toPx()
+                    val bone = palette.textPrimary
+                    val ritualAccent = palette.accent
 
-                    val topY = cy - unit * 0.255f
-                    val apexY = cy + unit * 0.34f
-                    val outerHalfSpan = unit * 0.34f
-                    val innerHalfSpan = unit * 0.215f
-                    val innerTopY = topY + unit * 0.045f
-                    val innerApexY = cy + unit * 0.175f
-                    val chordY = cy - unit * 0.085f
-                    val centerDotPos = Offset(cx, cy - unit * 0.04f)
-
-                    // 1. Temporary mathematical drafting axes & golden-ratio crosshairs (dissolve after lock)
-                    val guideA = draftingGuideAlpha.value
-                    val guideP = draftingGuideProgress.value
-                    if (guideA > 0.01f && guideP > 0f) {
-                        val axisReach = unit * 0.66f * guideP
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.10f * guideA),
-                            start = Offset(cx, cy - axisReach),
-                            end = Offset(cx, cy + axisReach),
-                            strokeWidth = fineGuide,
+                    // Chromatic analog split ghost during micro-glitch frames
+                    if (glitchShiftPx != 0f) {
+                        drawAnimatedSigilLayer(
+                            offsetX = glitchShiftPx,
+                            boneColor = ritualAccent.copy(alpha = 0.55f),
+                            accentColor = bone.copy(alpha = 0.45f),
+                            spineP = spineProgress.value,
+                            bar1P = bar1Progress.value,
+                            bar2P = bar2Progress.value,
+                            bar3P = bar3Progress.value,
+                            sealP = sealArcProgress.value,
+                            vP = vTraceProgress.value,
+                            nexusA = nexusAlpha.value,
                         )
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.08f * guideA),
-                            start = Offset(cx - axisReach, cy),
-                            end = Offset(cx + axisReach, cy),
-                            strokeWidth = fineGuide,
-                        )
-                        // Faint drafting crosshairs at triangle vertices
-                        val crossSize = 4.dp.toPx()
-                        val vertices = listOf(
-                            Offset(cx - outerHalfSpan, topY),
-                            Offset(cx + outerHalfSpan, topY),
-                            Offset(cx, apexY),
-                        )
-                        vertices.forEach { pt ->
-                            drawLine(
-                                color = palette.accentSoft.copy(alpha = 0.32f * guideA * guideP),
-                                start = Offset(pt.x - crossSize, pt.y),
-                                end = Offset(pt.x + crossSize, pt.y),
-                                strokeWidth = fineGuide,
-                            )
-                            drawLine(
-                                color = palette.accentSoft.copy(alpha = 0.32f * guideA * guideP),
-                                start = Offset(pt.x, pt.y - crossSize),
-                                end = Offset(pt.x, pt.y + crossSize),
-                                strokeWidth = fineGuide,
-                            )
-                        }
-                    }
-
-                    // 2. Rotating faint astrolabe degree ring (24 mathematical graduations)
-                    val ringSweep = outerRingSweep.value
-                    if (ringSweep > 0.01f) {
-                        rotate(degrees = astrolabeRotation.value, pivot = Offset(cx, cy)) {
-                            // Subtle outer degree ring that fades slightly after calibration
-                            val dialAlpha = (0.26f * ringSweep) * (0.45f + 0.55f * guideA)
-                            for (i in 0 until 24) {
-                                val deg = i * 15.0
-                                val rad = Math.toRadians(deg)
-                                val isCardinal = i % 6 == 0
-                                val tickLen = if (isCardinal) 6.dp.toPx() else 2.5.dp.toPx()
-                                val r0 = astrolabeOrbitRadius - tickLen * 0.5f
-                                val r1 = astrolabeOrbitRadius + tickLen * 0.5f
-                                drawLine(
-                                    color = if (isCardinal) {
-                                        Color.White.copy(alpha = dialAlpha * 1.5f)
-                                    } else {
-                                        Color.White.copy(alpha = dialAlpha * 0.65f)
-                                    },
-                                    start = Offset(cx + r0 * cos(rad).toFloat(), cy + r0 * sin(rad).toFloat()),
-                                    end = Offset(cx + r1 * cos(rad).toFloat(), cy + r1 * sin(rad).toFloat()),
-                                    strokeWidth = if (isCardinal) hairline else fineGuide,
-                                    cap = StrokeCap.Round,
-                                )
-                            }
-
-                            // Main celestial ring tracing 360° from North (-90°)
-                            drawArc(
-                                color = Color(0xFFE4E4E7).copy(alpha = 0.32f),
-                                startAngle = -90f,
-                                sweepAngle = 360f * ringSweep,
-                                useCenter = false,
-                                topLeft = Offset(cx - outerRadius, cy - outerRadius),
-                                size = Size(outerRadius * 2f, outerRadius * 2f),
-                                style = Stroke(width = hairline, cap = StrokeCap.Round),
-                            )
-
-                            // Cardinal ticks on primary ring
-                            val tickAlpha = ((ringSweep - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                            if (tickAlpha > 0f) {
-                                val cLen = unit * 0.055f
-                                for (deg in listOf(0, 90, 180, 270)) {
-                                    val rad = Math.toRadians(deg.toDouble())
-                                    drawLine(
-                                        color = Color.White.copy(alpha = 0.55f * tickAlpha),
-                                        start = Offset(
-                                            cx + (outerRadius - cLen * 0.45f) * cos(rad).toFloat(),
-                                            cy + (outerRadius - cLen * 0.45f) * sin(rad).toFloat(),
-                                        ),
-                                        end = Offset(
-                                            cx + (outerRadius + cLen * 0.55f) * cos(rad).toFloat(),
-                                            cy + (outerRadius + cLen * 0.55f) * sin(rad).toFloat(),
-                                        ),
-                                        strokeWidth = hairline * 1.1f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                }
-                                val dLen = unit * 0.04f
-                                for (deg in listOf(45, 135, 225, 315)) {
-                                    val rad = Math.toRadians(deg.toDouble())
-                                    drawLine(
-                                        color = palette.accentSoft.copy(alpha = 0.34f * tickAlpha),
-                                        start = Offset(
-                                            cx + (outerRadius - dLen) * cos(rad).toFloat(),
-                                            cy + (outerRadius - dLen) * sin(rad).toFloat(),
-                                        ),
-                                        end = Offset(
-                                            cx + outerRadius * cos(rad).toFloat(),
-                                            cy + outerRadius * sin(rad).toFloat(),
-                                        ),
-                                        strokeWidth = hairline * 0.9f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. Permanent subtle inner meridian + horizon chord (∀) + inscribed tangent circle
-                    val innerP = innerGeometryProgress.value
-                    if (innerP > 0.01f) {
-                        val merReach = outerRadius * 0.72f * innerP
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.16f * innerP),
-                            start = Offset(cx, cy - merReach),
-                            end = Offset(cx, cy + merReach),
-                            strokeWidth = fineGuide,
-                        )
-
-                        val chordHalf = unit * 0.29f * innerP
-                        drawLine(
-                            color = palette.accentSoft.copy(alpha = 0.44f * innerP),
-                            start = Offset(cx - chordHalf, chordY),
-                            end = Offset(cx + chordHalf, chordY),
-                            strokeWidth = hairline,
-                            cap = StrokeCap.Round,
-                        )
-
-                        // Upper Nabla closing line
-                        val capHalf = outerHalfSpan * 0.80f * innerP
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.42f * innerP),
-                            start = Offset(cx - capHalf, topY),
-                            end = Offset(cx + capHalf, topY),
-                            strokeWidth = hairline * 1.05f,
-                            cap = StrokeCap.Round,
-                        )
-
-                        // Inscribed tangent circle
-                        drawArc(
-                            color = Color(0xFFE4E4E7).copy(alpha = 0.50f),
-                            startAngle = -90f,
-                            sweepAngle = 360f * innerP,
-                            useCenter = false,
-                            topLeft = Offset(centerDotPos.x - innerCircleRadius, centerDotPos.y - innerCircleRadius),
-                            size = Size(innerCircleRadius * 2f, innerCircleRadius * 2f),
-                            style = Stroke(width = hairline * 1.05f),
-                        )
-
-                        // Inner precision V echo (accent vector)
-                        val leftInner = Path().apply {
-                            moveTo(cx - innerHalfSpan, innerTopY)
-                            lineTo(cx, innerApexY)
-                        }
-                        val rightInner = Path().apply {
-                            moveTo(cx + innerHalfSpan, innerTopY)
-                            lineTo(cx, innerApexY)
-                        }
-                        val innerSeg = Path()
-                        val pm = PathMeasure()
-                        pm.setPath(leftInner, false)
-                        pm.getSegment(0f, pm.length * innerP, innerSeg, true)
-                        drawPath(
-                            path = innerSeg,
-                            color = palette.accent.copy(alpha = 0.80f),
-                            style = Stroke(width = secondaryStroke, cap = StrokeCap.Round),
-                        )
-                        innerSeg.reset()
-                        pm.setPath(rightInner, false)
-                        pm.getSegment(0f, pm.length * innerP, innerSeg, true)
-                        drawPath(
-                            path = innerSeg,
-                            color = palette.accent.copy(alpha = 0.80f),
-                            style = Stroke(width = secondaryStroke, cap = StrokeCap.Round),
+                        drawAnimatedSigilLayer(
+                            offsetX = -glitchShiftPx * 0.7f,
+                            boneColor = Color.White.copy(alpha = 0.35f),
+                            accentColor = ritualAccent.copy(alpha = 0.45f),
+                            spineP = spineProgress.value,
+                            bar1P = bar1Progress.value,
+                            bar2P = bar2Progress.value,
+                            bar3P = bar3Progress.value,
+                            sealP = sealArcProgress.value,
+                            vP = vTraceProgress.value,
+                            nexusA = nexusAlpha.value,
                         )
                     }
 
-                    // 4. Twin synchronous Nabla / V primary strokes drafting downward to converge at the apex
-                    val traceP = sigilTrace.value
-                    if (traceP > 0.01f) {
-                        val strokeBrush = Brush.verticalGradient(
-                            colors = listOf(Color.White, Color(0xFFE4E4E7), palette.accentSoft),
-                            startY = topY,
-                            endY = apexY,
-                        )
-                        val leftArm = Path().apply {
-                            moveTo(cx - outerHalfSpan, topY)
-                            lineTo(cx, apexY)
-                        }
-                        val rightArm = Path().apply {
-                            moveTo(cx + outerHalfSpan, topY)
-                            lineTo(cx, apexY)
-                        }
-                        val seg = Path()
-                        val measure = PathMeasure()
-                        measure.setPath(leftArm, false)
-                        measure.getSegment(0f, measure.length * traceP, seg, true)
-                        drawPath(
-                            path = seg,
-                            brush = strokeBrush,
-                            style = Stroke(width = primaryStroke, cap = StrokeCap.Round, join = StrokeJoin.Miter),
-                        )
-                        seg.reset()
-                        measure.setPath(rightArm, false)
-                        measure.getSegment(0f, measure.length * traceP, seg, true)
-                        drawPath(
-                            path = seg,
-                            brush = strokeBrush,
-                            style = Stroke(width = primaryStroke, cap = StrokeCap.Round, join = StrokeJoin.Miter),
-                        )
-
-                        // Apex vertex node illuminates upon convergence
-                        if (traceP > 0.88f) {
-                            val apexAlpha = ((traceP - 0.88f) / 0.12f).coerceIn(0f, 1f)
-                            drawCircle(
-                                color = palette.accentSoft.copy(alpha = apexAlpha),
-                                radius = 2.6.dp.toPx(),
-                                center = Offset(cx, apexY),
-                            )
-                        }
-                    }
-
-                    // 5. Harmonic resonance ring expanding once on convergence
-                    val pulse = harmonicPulse.value
-                    if (pulse > 0.01f && pulse < 0.99f) {
-                        val pulseRadius = outerRadius * (1.0f + 0.52f * pulse)
-                        val pulseAlpha = (1f - pulse) * 0.34f
-                        drawCircle(
-                            color = palette.accentSoft.copy(alpha = pulseAlpha),
-                            radius = pulseRadius,
-                            center = Offset(cx, cy),
-                            style = Stroke(width = fineGuide),
-                        )
-                    }
-
-                    // 6. Central mathematical singularity origin point (O)
-                    val oAlpha = originAlpha.value
-                    if (oAlpha > 0f) {
-                        drawCircle(
-                            color = palette.accent.copy(alpha = 0.25f * oAlpha),
-                            radius = 7.dp.toPx(),
-                            center = centerDotPos,
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = oAlpha),
-                            radius = 2.8.dp.toPx(),
-                            center = centerDotPos,
-                        )
-                    }
+                    // Primary crisp Velvet Occult Triple-Cross V Sigil
+                    drawAnimatedSigilLayer(
+                        offsetX = 0f,
+                        boneColor = bone,
+                        accentColor = ritualAccent,
+                        spineP = spineProgress.value,
+                        bar1P = bar1Progress.value,
+                        bar2P = bar2Progress.value,
+                        bar3P = bar3Progress.value,
+                        sealP = sealArcProgress.value,
+                        vP = vTraceProgress.value,
+                        nexusA = nexusAlpha.value,
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Architectural monograph wordmark + subtle mathematical nabla ornament
             Column(
                 modifier = Modifier
                     .offset(y = wordmarkOffsetY.value.dp)
                     .alpha(wordmarkAlpha.value),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = "VELVET",
                     color = palette.textPrimary,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = 7.5.sp,
+                    fontSize = 24.sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 9.sp,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(18.dp)
-                            .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.22f)),
+                            .width(24.dp)
+                            .height(0.6.dp)
+                            .background(palette.accent.copy(alpha = 0.65f)),
                     )
                     Text(
-                        text = "∇",
-                        color = palette.accentSoft.copy(alpha = 0.72f),
+                        text = "╪  VLV · 23  ╪",
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 2.2.sp,
                     )
                     Box(
                         modifier = Modifier
-                            .width(18.dp)
-                            .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.22f)),
+                            .width(24.dp)
+                            .height(0.6.dp)
+                            .background(palette.accent.copy(alpha = 0.65f)),
                     )
                 }
             }
         }
+    }
+}
+
+private fun DrawScope.drawAnimatedSigilLayer(
+    offsetX: Float,
+    boneColor: Color,
+    accentColor: Color,
+    spineP: Float,
+    bar1P: Float,
+    bar2P: Float,
+    bar3P: Float,
+    sealP: Float,
+    vP: Float,
+    nexusA: Float,
+) {
+    val cx = size.width * 0.5f + offsetX
+    val cy = size.height * 0.5f
+    val unit = minOf(size.width, size.height) * 0.72f
+
+    val sealRadius = unit * 0.43f
+    val hairline = 1.15.dp.toPx()
+    val spineWidth = 2.7.dp.toPx()
+    val barWidth = 2.2.dp.toPx()
+    val vWidth = 3.1.dp.toPx()
+
+    val spineTop = cy - unit * 0.45f
+    val spineBottom = cy + unit * 0.45f
+    val bar1Y = cy - unit * 0.31f
+    val bar2Y = cy - unit * 0.14f
+    val bar3Y = cy + unit * 0.04f
+    val vTopY = cy - unit * 0.23f
+    val vApexY = cy + unit * 0.37f
+    val vHalf = unit * 0.33f
+
+    // 1. Fractured ritual seal circle (two opposing arcs)
+    if (sealP > 0.01f) {
+        val topLeft = Offset(cx - sealRadius, cy - sealRadius)
+        val arcSize = Size(sealRadius * 2f, sealRadius * 2f)
+        drawArc(
+            color = boneColor.copy(alpha = 0.34f * sealP),
+            startAngle = -68f,
+            sweepAngle = 136f * sealP,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = hairline, cap = StrokeCap.Butt),
+        )
+        drawArc(
+            color = boneColor.copy(alpha = 0.34f * sealP),
+            startAngle = 112f,
+            sweepAngle = 136f * sealP,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = hairline, cap = StrokeCap.Butt),
+        )
+    }
+
+    // 2. Vertical ritual spine slashing down
+    if (spineP > 0.01f) {
+        val currentEnd = spineTop + (spineBottom - spineTop) * spineP
+        drawLine(
+            color = boneColor,
+            start = Offset(cx, spineTop),
+            end = Offset(cx, currentEnd),
+            strokeWidth = spineWidth,
+            cap = StrokeCap.Square,
+        )
+    }
+
+    // 3. Triple occult crossbars snapping outward from spine
+    if (bar1P > 0.01f) {
+        val half = unit * 0.15f * bar1P
+        drawLine(boneColor, Offset(cx - half, bar1Y), Offset(cx + half, bar1Y), barWidth, StrokeCap.Square)
+    }
+    if (bar2P > 0.01f) {
+        val half = unit * 0.30f * bar2P
+        drawLine(boneColor, Offset(cx - half, bar2Y), Offset(cx + half, bar2Y), barWidth * 1.1f, StrokeCap.Square)
+    }
+    if (bar3P > 0.01f) {
+        val half = unit * 0.17f * bar3P
+        drawLine(accentColor, Offset(cx - half, bar3Y), Offset(cx + half, bar3Y), barWidth, StrokeCap.Square)
+    }
+
+    // 4. Twin angular Velvet V chevrons + woodcut upper serifs
+    if (vP > 0.01f) {
+        val leftArm = Path().apply {
+            moveTo(cx - vHalf, vTopY)
+            lineTo(cx, vApexY)
+        }
+        val rightArm = Path().apply {
+            moveTo(cx + vHalf, vTopY)
+            lineTo(cx, vApexY)
+        }
+        val seg = Path()
+        val pm = PathMeasure()
+        pm.setPath(leftArm, false)
+        pm.getSegment(0f, pm.length * vP, seg, true)
+        drawPath(seg, boneColor, style = Stroke(vWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+
+        seg.reset()
+        pm.setPath(rightArm, false)
+        pm.getSegment(0f, pm.length * vP, seg, true)
+        drawPath(seg, boneColor, style = Stroke(vWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+
+        val serifHalf = unit * 0.055f * vP
+        drawLine(boneColor, Offset(cx - vHalf - serifHalf, vTopY), Offset(cx - vHalf + serifHalf, vTopY), barWidth * 0.85f, StrokeCap.Square)
+        drawLine(boneColor, Offset(cx + vHalf - serifHalf, vTopY), Offset(cx + vHalf + serifHalf, vTopY), barWidth * 0.85f, StrokeCap.Square)
+    }
+
+    // 5. Hollow ritual diamond nexus + lower spearhead barb
+    if (nexusA > 0.01f) {
+        val d = unit * 0.082f
+        val diamond = Path().apply {
+            moveTo(cx, bar2Y - d)
+            lineTo(cx + d, bar2Y)
+            lineTo(cx, bar2Y + d)
+            lineTo(cx - d, bar2Y)
+            close()
+        }
+        drawPath(diamond, Color.Black.copy(alpha = nexusA))
+        drawPath(diamond, accentColor.copy(alpha = nexusA), style = Stroke(barWidth * 0.78f, join = StrokeJoin.Miter))
+
+        val core = unit * 0.022f
+        val inner = Path().apply {
+            moveTo(cx, bar2Y - core)
+            lineTo(cx + core, bar2Y)
+            lineTo(cx, bar2Y + core)
+            lineTo(cx - core, bar2Y)
+            close()
+        }
+        drawPath(inner, boneColor.copy(alpha = nexusA))
+
+        val barb = unit * 0.044f
+        val barbPath = Path().apply {
+            moveTo(cx, spineBottom - barb)
+            lineTo(cx + barb * 0.75f, spineBottom)
+            lineTo(cx, spineBottom + barb)
+            lineTo(cx - barb * 0.75f, spineBottom)
+            close()
+        }
+        drawPath(barbPath, accentColor.copy(alpha = nexusA))
     }
 }

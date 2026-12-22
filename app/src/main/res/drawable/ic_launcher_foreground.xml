@@ -1,109 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer Celestial Astrolabe Ring -->
+    <!-- Fractured Occult Seal Circle (broken at North/South poles for raw ritual tension) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,24 A30,30 0 1,0 54,84 A30,30 0 1,0 54,24 Z"
-        android:strokeAlpha="0.32"
-        android:strokeColor="#FFE4E4E7"
-        android:strokeWidth="1.0" />
-
-    <!-- Cardinal & Meridian Compass Ticks -->
+        android:pathData="M62,25.5 A29.5,29.5 0 0,1 62,82.5"
+        android:strokeAlpha="0.34"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="butt"
+        android:strokeWidth="1.05" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,21 L54,27 M54,81 L54,87 M21,54 L27,54 M81,54 L87,54"
-        android:strokeAlpha="0.55"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="1.1" />
-
-    <!-- Diagonal Sacred Geometry Construction Hairlines -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M33,33 L36.5,36.5 M75,33 L71.5,36.5 M33,75 L36.5,71.5 M75,75 L71.5,71.5"
-        android:strokeAlpha="0.28"
-        android:strokeColor="#FFC4B5FD"
-        android:strokeLineCap="round"
-        android:strokeWidth="0.9" />
-
-    <!-- Subtle Vertical Meridian Axis -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,31 L54,75"
-        android:strokeAlpha="0.18"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="0.8" />
-
-    <!-- Ancient Horizon Chord / Universal Quantifier Bar (∀) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M34,47.5 L74,47.5"
-        android:strokeAlpha="0.40"
-        android:strokeColor="#FFC4B5FD"
-        android:strokeLineCap="round"
-        android:strokeWidth="1.0" />
-
-    <!-- Inscribed Inner Geometry Circle (Vesica/Tangent Eye) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,41 A9.5,9.5 0 1,0 54,60 A9.5,9.5 0 1,0 54,41 Z"
-        android:strokeAlpha="0.52"
-        android:strokeColor="#FFE4E4E7"
+        android:pathData="M46,82.5 A29.5,29.5 0 0,1 46,25.5"
+        android:strokeAlpha="0.34"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="butt"
         android:strokeWidth="1.05" />
 
-    <!-- Outer Nabla / Velvet Monogram Outer V Vector -->
+    <!-- Central Vertical Ritual Spine (TOPY / Esoteric Cross Axis) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M31,36.5 L54,76.5 L77,36.5"
-        android:strokeLineCap="round"
+        android:pathData="M54,21 L54,87"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.5" />
+
+    <!-- Triple Occult Crossbars (Psychick Cross Lineage — asymmetric escalating rhythm) -->
+    <!-- Upper bar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M44,30.5 L64,30.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.0" />
+    <!-- Middle wide crossbar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,42 L74,42"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.2" />
+    <!-- Lower short bar in deep oxblood crimson -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.5,54 L65.5,54"
+        android:strokeColor="#FFDC2626"
+        android:strokeLineCap="square"
+        android:strokeWidth="2.0" />
+
+    <!-- Monolithic Angular Velvet 'V' Chevrons intersecting the Triple Cross -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.5,35.5 L54,79.5 L76.5,35.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
         android:strokeLineJoin="miter"
-        android:strokeWidth="3.0">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:endX="54"
-                android:endY="77"
-                android:startX="31"
-                android:startY="36"
-                android:type="linear">
-                <item android:color="#FFFFFFFF" android:offset="0.0" />
-                <item android:color="#FFE4E4E7" android:offset="0.6" />
-                <item android:color="#FFC4B5FD" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:strokeWidth="2.9" />
 
-    <!-- Upper Nabla Delta Cap (Del Operator ∇ Closing Line) -->
+    <!-- Stark Woodcut Terminal Serifs on Upper V Arms -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M35.5,36.5 L72.5,36.5"
-        android:strokeAlpha="0.42"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="1.15" />
+        android:pathData="M28.5,35.5 L36,35.5 M72,35.5 L79.5,35.5"
+        android:strokeColor="#FFECEAE4"
+        android:strokeLineCap="square"
+        android:strokeWidth="1.8" />
 
-    <!-- Inner Precision V Echo (Double-Line Architectural Geometry) -->
+    <!-- Hollow Ritual Eye / Lunar Diamond at the Center Nexus -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M39.5,39.5 L54,65.5 L68.5,39.5"
-        android:strokeAlpha="0.65"
-        android:strokeColor="#FFA78BFA"
-        android:strokeLineCap="round"
+        android:fillColor="#FF000000"
+        android:pathData="M54,36.5 L59.5,42 L54,47.5 L48.5,42 Z"
+        android:strokeColor="#FFDC2626"
         android:strokeLineJoin="miter"
-        android:strokeWidth="1.35" />
+        android:strokeWidth="1.5" />
 
-    <!-- Central Mathematical Singularity / Origin Point -->
+    <!-- Tiny Crimson Singularity Core inside Diamond -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,48 A2.5,2.5 0 1,0 54,53 A2.5,2.5 0 1,0 54,48 Z" />
+        android:fillColor="#FFECEAE4"
+        android:pathData="M54,40.5 L55.5,42 L54,43.5 L52.5,42 Z" />
 
-    <!-- Apex Vertex Node -->
+    <!-- Lower Spearhead Barb at Foot of Spine -->
     <path
-        android:fillColor="#FFC4B5FD"
-        android:pathData="M54,74.8 A1.7,1.7 0 1,0 54,78.2 A1.7,1.7 0 1,0 54,74.8 Z" />
+        android:fillColor="#FFDC2626"
+        android:pathData="M54,83.5 L56.5,87 L54,90.5 L51.5,87 Z" />
 </vector>

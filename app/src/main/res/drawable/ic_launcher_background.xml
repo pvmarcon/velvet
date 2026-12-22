@@ -1,35 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Pure obsidian OLED background with faint architectural radial depth -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="54"
-                android:centerY="54"
-                android:gradientRadius="68"
-                android:type="radial">
-                <item android:color="#FF111018" android:offset="0.0" />
-                <item android:color="#FF050508" android:offset="0.58" />
-                <item android:color="#FF000000" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Ultra-subtle concentric astrolabe orbital hairlines -->
+    <!-- Pure matte OLED void black -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Faint fractured industrial press ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,12 A42,42 0 1,0 54,96 A42,42 0 1,0 54,12 Z"
-        android:strokeAlpha="0.07"
+        android:pathData="M54,13 A41,41 0 0,1 95,54"
+        android:strokeAlpha="0.09"
+        android:strokeColor="#FFECEAE4"
+        android:strokeWidth="0.7" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,95 A41,41 0 0,1 13,54"
+        android:strokeAlpha="0.09"
+        android:strokeColor="#FFECEAE4"
+        android:strokeWidth="0.7" />
+    <!-- Subtle analog industrial scanlines -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,27 L108,27 M0,54 L108,54 M0,81 L108,81"
+        android:strokeAlpha="0.04"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="0.6" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,20 A34,34 0 1,0 54,88 A34,34 0 1,0 54,20 Z"
-        android:strokeAlpha="0.05"
-        android:strokeColor="#FFC4B5FD"
         android:strokeWidth="0.5" />
 </vector>

@@ -252,13 +252,23 @@ fun HomeScreen(
 @Composable
 private fun SectionHeader(title: String) {
     val palette = VelvetColors.current
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = palette.textPrimary,
+    Row(
         modifier = Modifier.padding(horizontal = 18.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "╪",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.accent,
+        )
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = palette.textPrimary,
+        )
+    }
 }
 
 @Composable

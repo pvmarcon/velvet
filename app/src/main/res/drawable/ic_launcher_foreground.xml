@@ -5,39 +5,105 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left ribbon of V -->
-    <path android:pathData="M28,31 L42,31 L56,74 L48,79 C46,80 43,79 42,76 Z">
-        <aapt:attr name="android:fillColor">
+
+    <!-- Outer Celestial Astrolabe Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,0 54,84 A30,30 0 1,0 54,24 Z"
+        android:strokeAlpha="0.32"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="1.0" />
+
+    <!-- Cardinal & Meridian Compass Ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,21 L54,27 M54,81 L54,87 M21,54 L27,54 M81,54 L87,54"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.1" />
+
+    <!-- Diagonal Sacred Geometry Construction Hairlines -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M33,33 L36.5,36.5 M75,33 L71.5,36.5 M33,75 L36.5,71.5 M75,75 L71.5,71.5"
+        android:strokeAlpha="0.28"
+        android:strokeColor="#FFC4B5FD"
+        android:strokeLineCap="round"
+        android:strokeWidth="0.9" />
+
+    <!-- Subtle Vertical Meridian Axis -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,31 L54,75"
+        android:strokeAlpha="0.18"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="0.8" />
+
+    <!-- Ancient Horizon Chord / Universal Quantifier Bar (∀) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,47.5 L74,47.5"
+        android:strokeAlpha="0.40"
+        android:strokeColor="#FFC4B5FD"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
+
+    <!-- Inscribed Inner Geometry Circle (Vesica/Tangent Eye) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,41 A9.5,9.5 0 1,0 54,60 A9.5,9.5 0 1,0 54,41 Z"
+        android:strokeAlpha="0.52"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="1.05" />
+
+    <!-- Outer Nabla / Velvet Monogram Outer V Vector -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,36.5 L54,76.5 L77,36.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="3.0">
+        <aapt:attr name="android:strokeColor">
             <gradient
                 android:endX="54"
-                android:endY="78"
-                android:startX="28"
-                android:startY="31"
+                android:endY="77"
+                android:startX="31"
+                android:startY="36"
                 android:type="linear">
-                <item android:color="#FFC084FC" android:offset="0.0" />
-                <item android:color="#FF9333EA" android:offset="0.6" />
-                <item android:color="#FF6B21A8" android:offset="1.0" />
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE4E4E7" android:offset="0.6" />
+                <item android:color="#FFC4B5FD" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Right overlapping glass ribbon of V -->
-    <path android:pathData="M66,31 L80,31 L60,76 C58,80 52,80 50,76 L46,66 L66,31 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="52"
-                android:endY="79"
-                android:startX="80"
-                android:startY="31"
-                android:type="linear">
-                <item android:color="#FFF5D0FE" android:offset="0.0" />
-                <item android:color="#FFA855F7" android:offset="0.5" />
-                <item android:color="#FF7E22CE" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Subtle inner play prism gleam -->
+
+    <!-- Upper Nabla Delta Cap (Del Operator ∇ Closing Line) -->
     <path
-        android:fillAlpha="0.35"
+        android:fillColor="#00000000"
+        android:pathData="M35.5,36.5 L72.5,36.5"
+        android:strokeAlpha="0.42"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.15" />
+
+    <!-- Inner Precision V Echo (Double-Line Architectural Geometry) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39.5,39.5 L54,65.5 L68.5,39.5"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#FFA78BFA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="1.35" />
+
+    <!-- Central Mathematical Singularity / Origin Point -->
+    <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M66,31 L71,31 L55,67 L52,61 Z" />
+        android:pathData="M54,48 A2.5,2.5 0 1,0 54,53 A2.5,2.5 0 1,0 54,48 Z" />
+
+    <!-- Apex Vertex Node -->
+    <path
+        android:fillColor="#FFC4B5FD"
+        android:pathData="M54,74.8 A1.7,1.7 0 1,0 54,78.2 A1.7,1.7 0 1,0 54,74.8 Z" />
 </vector>

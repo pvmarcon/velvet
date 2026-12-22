@@ -5,31 +5,83 @@
     android:height="200dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,34 L43,34 L55,72 L48,76 C46,77 44,76 43,73 Z">
-        <aapt:attr name="android:fillColor">
+
+    <!-- Outer Celestial Astrolabe Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z"
+        android:strokeAlpha="0.30"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="0.95" />
+
+    <!-- Cardinal Compass Ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,23 L54,29 M54,79 L54,85 M23,54 L29,54 M79,54 L85,54"
+        android:strokeAlpha="0.50"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
+
+    <!-- Horizon Chord (∀) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.5,48 L72.5,48"
+        android:strokeAlpha="0.38"
+        android:strokeColor="#FFC4B5FD"
+        android:strokeLineCap="round"
+        android:strokeWidth="0.95" />
+
+    <!-- Inscribed Tangent Circle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,42 A8.5,8.5 0 1,0 54,59 A8.5,8.5 0 1,0 54,42 Z"
+        android:strokeAlpha="0.48"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="1.0" />
+
+    <!-- Primary Nabla / V Monogram -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32.5,38 L54,74.5 L75.5,38"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="2.8">
+        <aapt:attr name="android:strokeColor">
             <gradient
                 android:endX="54"
-                android:endY="76"
-                android:startX="31"
-                android:startY="34"
+                android:endY="75"
+                android:startX="32"
+                android:startY="38"
                 android:type="linear">
-                <item android:color="#FFC084FC" android:offset="0.0" />
-                <item android:color="#FF9333EA" android:offset="1.0" />
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE4E4E7" android:offset="0.62" />
+                <item android:color="#FFC4B5FD" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M65,34 L77,34 L59,74 C57,78 51,78 49,74 L46,66 L65,34 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="51"
-                android:endY="76"
-                android:startX="77"
-                android:startY="34"
-                android:type="linear">
-                <item android:color="#FFF5D0FE" android:offset="0.0" />
-                <item android:color="#FFA855F7" android:offset="0.55" />
-                <item android:color="#FF6B21A8" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+
+    <!-- Upper Nabla Closing Hairline -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36.5,38 L71.5,38"
+        android:strokeAlpha="0.40"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.05" />
+
+    <!-- Inner Precision Echo -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40.5,41 L54,64 L67.5,41"
+        android:strokeAlpha="0.62"
+        android:strokeColor="#FFA78BFA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="1.25" />
+
+    <!-- Central Origin Singularity -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,48.2 A2.3,2.3 0 1,0 54,52.8 A2.3,2.3 0 1,0 54,48.2 Z" />
 </vector>

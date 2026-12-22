@@ -5,66 +5,105 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
-    <!-- Pure OLED Black Banner Backdrop with Ambient Velvet Glow -->
+
+    <!-- Pure OLED Black Banner Canvas -->
     <path android:pathData="M0,0h320v180h-320z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:centerX="115"
+                android:centerX="106"
                 android:centerY="90"
-                android:gradientRadius="190"
+                android:gradientRadius="165"
                 android:type="radial">
-                <item android:color="#FF240D42" android:offset="0.0" />
-                <item android:color="#FF090412" android:offset="0.55" />
+                <item android:color="#FF12101B" android:offset="0.0" />
+                <item android:color="#FF050508" android:offset="0.58" />
                 <item android:color="#FF000000" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Glass Pill Container -->
+
+    <!-- Architectural Hairline Frame -->
     <path
-        android:fillAlpha="0.08"
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M48,36 h224 a18,18 0 0 1 18,18 v72 a18,18 0 0 1 -18,18 h-224 a18,18 0 0 1 -18,-18 v-72 a18,18 0 0 1 18,-18 z"
-        android:strokeAlpha="0.22"
+        android:fillColor="#00000000"
+        android:pathData="M24,22 h272 a10,10 0 0 1 10,10 v116 a10,10 0 0 1 -10,10 h-272 a10,10 0 0 1 -10,-10 v-116 a10,10 0 0 1 10,-10 z"
+        android:strokeAlpha="0.14"
         android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="0.9" />
+
+    <!-- Subtle Horizontal Coordinate Meridian Across Banner -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,90 L52,90 M158,90 L296,90"
+        android:strokeAlpha="0.10"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="0.7" />
+
+    <!-- Velvet Mathematical Astrolabe Sigil Centered at (105, 90) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M105,46 A44,44 0 1,0 105,134 A44,44 0 1,0 105,46 Z"
+        android:strokeAlpha="0.32"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="1.1" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M105,41 L105,50 M105,130 L105,139 M56,90 L65,90 M145,90 L154,90"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
         android:strokeWidth="1.2" />
-    <!-- Velvet Emblem on Left -->
-    <path android:pathData="M78,56 L96,56 L115,116 L104,122 C101,123 97,122 96,118 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="112"
-                android:endY="122"
-                android:startX="78"
-                android:startY="56"
-                android:type="linear">
-                <item android:color="#FFC084FC" android:offset="0.0" />
-                <item android:color="#FF9333EA" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M130,56 L148,56 L121,119 C118,125 110,125 107,119 L102,106 L130,56 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="110"
-                android:endY="122"
-                android:startX="148"
-                android:startY="56"
-                android:type="linear">
-                <item android:color="#FFF5D0FE" android:offset="0.0" />
-                <item android:color="#FFA855F7" android:offset="0.55" />
-                <item android:color="#FF6B21A8" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Stylized geometric VELVET bars -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M75,80 L135,80"
+        android:strokeAlpha="0.38"
+        android:strokeColor="#FFC4B5FD"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M105,71 A13.5,13.5 0 1,0 105,98 A13.5,13.5 0 1,0 105,71 Z"
+        android:strokeAlpha="0.5"
+        android:strokeColor="#FFE4E4E7"
+        android:strokeWidth="1.1" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M71,65 L105,123 L139,65"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="3.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M77,65 L133,65"
+        android:strokeAlpha="0.42"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M84,69.5 L105,107 L126,69.5"
+        android:strokeAlpha="0.7"
+        android:strokeColor="#FFA78BFA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="1.5" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M168,74 h54 a3,3 0 0 1 0,6 h-54 a3,3 0 0 1 0,-6 z" />
+        android:pathData="M105,81.5 A3,3 0 1,0 105,87.5 A3,3 0 1,0 105,81.5 Z" />
+
+    <!-- Crisp Architectural Wordmark Bars + Precision Geometric Monogram on Right -->
+    <!-- V E L V E T minimalist typographic vector strokes -->
     <path
-        android:fillAlpha="0.7"
-        android:fillColor="#FFD8B4FE"
-        android:pathData="M168,90 h86 a3,3 0 0 1 0,6 h-86 a3,3 0 0 1 0,-6 z" />
+        android:fillColor="#00000000"
+        android:pathData="M174,78 L181,100 L188,78 M196,78 L196,100 M196,78 L206,78 M196,89 L204,89 M196,100 L206,100 M215,78 L215,100 L225,100 M232,78 L239,100 L246,78 M254,78 L254,100 M254,78 L264,78 M254,89 L262,89 M254,100 L264,100 M272,78 L286,78 M279,78 L279,100"
+        android:strokeColor="#FFF5F5F7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.1" />
+    <!-- Subtle mathematical coordinate underline -->
     <path
-        android:fillAlpha="0.4"
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M168,106 h42 a2.5,2.5 0 0 1 0,5 h-42 a2.5,2.5 0 0 1 0,-5 z" />
+        android:fillColor="#00000000"
+        android:pathData="M174,112 L286,112"
+        android:strokeAlpha="0.28"
+        android:strokeColor="#FFC4B5FD"
+        android:strokeWidth="0.9" />
 </vector>

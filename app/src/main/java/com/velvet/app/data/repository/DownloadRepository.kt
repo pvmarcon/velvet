@@ -1,6 +1,7 @@
 package com.velvet.app.data.repository
 
 import android.content.Context
+import android.os.StatFs
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -14,8 +15,27 @@ import com.velvet.app.data.local.DownloadStatus
 import com.velvet.app.data.local.PreferencesStore
 import com.velvet.app.data.remote.jellyfin.BaseItemDto
 import com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import java.io.File
+
+data class StorageStats(
+    val totalDeviceBytes: Long,
+    val usedDeviceBytes: Long,
+    val appDownloadsBytes: Long,
+    val appCacheBytes: Long,
+) {
+    val appTotalBytes: Long get() = appDownloadsBytes + appCacheBytes
+    val appFraction: Float
+        get() = if (totalDeviceBytes > 0L) (appTotalBytes.toFloat() / totalDeviceBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    val otherUsedFraction: Float
+        get() = if (totalDeviceBytes > 0L) {
+            ((usedDeviceBytes - appTotalBytes).coerceAtLeast(0L).toFloat() / totalDeviceBytes.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+}
 
 class DownloadRepository(
     private val context: Context,
@@ -55,8 +75,8 @@ class DownloadRepository(
         )
 
         val subtitle = when (item.type) {
-            "Episode" -> listOfNotNull(item.seriesName, item.episodeCode).joinToString(" • ")
-            else -> listOfNotNull(item.productionYear?.toString(), item.runtimeMinutes?.let { "${it} min" }).joinToString(" • ")
+            "Episode" -> listOfNotNull(item.seriesName, item.episodeCode).joinToString(" · ")
+            else -> listOfNotNull(item.productionYear?.toString(), item.runtimeMinutes?.let { "${it} min" }).joinToString(" · ")
         }
 
         val entity = DownloadEntity(
@@ -75,20 +95,7 @@ class DownloadRepository(
         )
         downloadDao.upsert(entity)
 
-        val workRequest = OneTimeWorkRequestBuilder<MediaDownloadWorker>()
-            .setInputData(Data.Builder().putString(MediaDownloadWorker.KEY_ITEM_ID, item.id).build())
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .build()
-
-        workManager.enqueueUniqueWork(
-            MediaDownloadWorker.workName(item.id),
-            ExistingWorkPolicy.REPLACE,
-            workRequest,
-        )
+        enqueueWorker(item.id, wifiOnly = session.downloadWifiOnly)
     }
 
     suspend fun cancelOrDelete(itemId: String) {
@@ -102,6 +109,7 @@ class DownloadRepository(
 
     suspend fun retry(itemId: String) {
         val existing = downloadDao.getById(itemId) ?: return
+        val session = prefs.currentSession()
         downloadDao.upsert(
             existing.copy(
                 status = DownloadStatus.QUEUED.name,
@@ -110,18 +118,53 @@ class DownloadRepository(
                 errorMessage = null,
             ),
         )
+        enqueueWorker(itemId, wifiOnly = session.downloadWifiOnly)
+    }
+
+    private fun enqueueWorker(itemId: String, wifiOnly: Boolean) {
+        val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val workRequest = OneTimeWorkRequestBuilder<MediaDownloadWorker>()
             .setInputData(Data.Builder().putString(MediaDownloadWorker.KEY_ITEM_ID, itemId).build())
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(networkType)
                     .build(),
             )
             .build()
+
         workManager.enqueueUniqueWork(
             MediaDownloadWorker.workName(itemId),
             ExistingWorkPolicy.REPLACE,
             workRequest,
         )
+    }
+
+    suspend fun getStorageStats(): StorageStats = withContext(Dispatchers.IO) {
+        val stat = StatFs(context.filesDir.absolutePath)
+        val total = stat.totalBytes
+        val avail = stat.availableBytes
+        val used = (total - avail).coerceAtLeast(0L)
+        val downloadsSize = dirSize(File(context.filesDir, "downloads"))
+        val cacheSize = dirSize(context.cacheDir)
+        StorageStats(
+            totalDeviceBytes = total,
+            usedDeviceBytes = used,
+            appDownloadsBytes = downloadsSize,
+            appCacheBytes = cacheSize,
+        )
+    }
+
+    suspend fun clearCaches(): Long = withContext(Dispatchers.IO) {
+        val before = dirSize(context.cacheDir)
+        runCatching {
+            File(context.cacheDir, "velvet_image_cache").deleteRecursively()
+            File(context.cacheDir, "updates").deleteRecursively()
+        }
+        before
+    }
+
+    private fun dirSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 }

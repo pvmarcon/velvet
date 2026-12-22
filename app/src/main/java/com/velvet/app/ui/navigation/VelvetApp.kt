@@ -88,9 +88,11 @@ fun VelvetApp(container: VelvetContainer) {
     var updateProgress by remember { mutableFloatStateOf(0f) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        container.appUpdateManager.checkForUpdate().onSuccess { found ->
-            availableUpdate = found
+    LaunchedEffect(session.autoCheckUpdates) {
+        if (session.autoCheckUpdates && availableUpdate == null) {
+            container.appUpdateManager.checkForUpdate().onSuccess { found ->
+                availableUpdate = found
+            }
         }
     }
 
@@ -128,7 +130,13 @@ fun VelvetApp(container: VelvetContainer) {
     }
     val topLevelRoutes = remember(topLevelItems) { topLevelItems.map { it.route }.toSet() }
 
-    VelvetTheme(preset = session.themePreset) {
+    VelvetTheme(
+        preset = session.themePreset,
+        appearance = com.velvet.app.ui.theme.VelvetAppearanceConfig(
+            enableScanlines = session.enableScanlines,
+            showPosterRatings = session.showPosterRatings,
+        ),
+    ) {
         val navBackStack by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStack?.destination?.route.orEmpty()
         val showChrome = currentRoute in topLevelRoutes
@@ -169,6 +177,7 @@ fun VelvetApp(container: VelvetContainer) {
                     ) {
                         composable(VelvetRoutes.SPLASH) {
                             VelvetSplashScreen(
+                                fullAnimation = session.fullSplashAnimation,
                                 onFinished = {
                                     val target = if (session.isAuthenticated) VelvetRoutes.HOME else VelvetRoutes.AUTH
                                     navController.navigate(target) {
@@ -242,6 +251,7 @@ fun VelvetApp(container: VelvetContainer) {
                                 preferencesStore = container.preferencesStore,
                                 jellyfinRepository = container.jellyfinRepository,
                                 jellyseerrRepository = container.jellyseerrRepository,
+                                downloadRepository = container.downloadRepository,
                                 availableUpdate = availableUpdate,
                                 isDownloadingUpdate = isDownloadingUpdate,
                                 updateProgress = updateProgress,

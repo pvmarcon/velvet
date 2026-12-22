@@ -133,6 +133,13 @@ class JellyfinRepository(
         persistAuthenticatedSession(serverUrl, serverName, auth.accessToken, auth.user?.id.orEmpty(), auth.user?.name.orEmpty())
     }
 
+    suspend fun authorizeQuickConnect(code: String): Result<Boolean> = runCatching {
+        val cleaned = code.filter { it.isDigit() }
+        require(cleaned.length >= 6) { "Informe o código Quick Connect de 6 dígitos" }
+        val (_, api) = activeSessionAndApi()
+        api.authorizeQuickConnect(cleaned)
+    }
+
     suspend fun login(
         serverUrl: String,
         serverName: String,

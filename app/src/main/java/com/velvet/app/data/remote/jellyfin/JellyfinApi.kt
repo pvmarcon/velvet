@@ -33,6 +33,11 @@ interface JellyfinApi {
         @Body request: QuickConnectAuthRequest,
     ): AuthResponse
 
+    @POST("QuickConnect/Authorize")
+    suspend fun authorizeQuickConnect(
+        @Query("code") code: String,
+    ): Boolean
+
     @GET("Users/{userId}/Views")
     suspend fun getUserViews(
         @Path("userId") userId: String,

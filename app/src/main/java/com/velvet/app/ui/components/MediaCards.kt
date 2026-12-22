@@ -79,10 +79,11 @@ fun VelvetPosterCard(
     )
     val cardShape = RoundedCornerShape(4.dp)
 
-    val combinedMeta = remember(subtitle, rating) {
+    val showRatings = com.velvet.app.ui.theme.LocalVelvetAppearance.current.showPosterRatings
+    val combinedMeta = remember(subtitle, rating, showRatings) {
         buildList {
             if (!subtitle.isNullOrBlank()) add(subtitle)
-            if (rating != null && rating > 0.0) add("★ ${String.format("%.1f", rating)}")
+            if (showRatings && rating != null && rating > 0.0) add("★ ${String.format("%.1f", rating)}")
         }.joinToString(" · ")
     }
 

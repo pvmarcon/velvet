@@ -57,21 +57,22 @@ private val BrutalEase = CubicBezierEasing(0.14f, 1f, 0.28f, 1f)
  */
 @Composable
 fun VelvetSplashScreen(
+    fullAnimation: Boolean = true,
     onFinished: () -> Unit,
 ) {
     val palette = VelvetColors.current
     val currentOnFinished by rememberUpdatedState(onFinished)
 
     val noiseAlpha = remember { Animatable(0f) }
-    val spineProgress = remember { Animatable(0f) }
-    val bar1Progress = remember { Animatable(0f) }
-    val bar2Progress = remember { Animatable(0f) }
-    val bar3Progress = remember { Animatable(0f) }
-    val sealArcProgress = remember { Animatable(0f) }
-    val vTraceProgress = remember { Animatable(0f) }
-    val nexusAlpha = remember { Animatable(0f) }
-    val wordmarkAlpha = remember { Animatable(0f) }
-    val wordmarkOffsetY = remember { Animatable(8f) }
+    val spineProgress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val bar1Progress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val bar2Progress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val bar3Progress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val sealArcProgress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val vTraceProgress = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val nexusAlpha = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val wordmarkAlpha = remember { Animatable(if (fullAnimation) 0f else 1f) }
+    val wordmarkOffsetY = remember { Animatable(if (fullAnimation) 8f else 0f) }
     val exitAlpha = remember { Animatable(1f) }
 
     var noiseTick by remember { mutableIntStateOf(0) }
@@ -79,6 +80,12 @@ fun VelvetSplashScreen(
     var glitchFlashAlpha by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
+        if (!fullAnimation) {
+            delay(420)
+            exitAlpha.animateTo(0f, tween(180))
+            currentOnFinished()
+            return@LaunchedEffect
+        }
         // Analog tape static ticker during opening signal phase
         val noiseTicker = launch {
             repeat(18) { step ->

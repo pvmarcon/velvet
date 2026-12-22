@@ -1,6 +1,10 @@
 package com.velvet.app.ui.screens.player
 
 import android.app.Activity
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -13,7 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -62,10 +68,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -81,9 +90,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.velvet.app.data.local.PreferencesStore
+import com.velvet.app.data.local.VelvetSessionState
+import com.velvet.app.data.remote.jellyfin.BaseItemDto
 import com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder
 import com.velvet.app.data.remote.jellyfin.MediaSourceInfo
 import com.velvet.app.data.remote.jellyfin.MediaStream
@@ -94,10 +108,12 @@ import com.velvet.app.data.repository.JellyfinRepository
 import com.velvet.app.ui.components.GlassPanel
 import com.velvet.app.ui.components.VelvetGlassButton
 import com.velvet.app.ui.components.VelvetGlassIconButton
+import com.velvet.app.ui.components.VelvetPrimaryButton
 import com.velvet.app.ui.theme.VelvetColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -107,11 +123,16 @@ fun PlayerScreen(
     downloadRepository: DownloadRepository,
     preferencesStore: PreferencesStore,
     onBack: () -> Unit,
+    onPlayNextEpisode: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val palette = VelvetColors.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val settings by preferencesStore.sessionFlow.collectAsState(initial = VelvetSessionState())
 
+    var currentItemId by remember(itemId) { mutableStateOf(itemId) }
+    var currentDetail by remember { mutableStateOf<BaseItemDto?>(null) }
     var title by remember { mutableStateOf("Carregando...") }
     var subtitle by remember { mutableStateOf("") }
     var playModeLabel by remember { mutableStateOf("Direct Play") }
@@ -132,39 +153,67 @@ fun PlayerScreen(
     var selectedSubIndex by remember { mutableStateOf<Int?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
+    // Resume prompt & gesture HUD feedback
+    var pendingResumeMs by remember { mutableStateOf<Long?>(null) }
+    var gestureHudLabel by remember { mutableStateOf<String?>(null) }
+    var isHoldBoosting by remember { mutableStateOf(false) }
+
     BackHandler(enabled = showTracksSheet) {
         showTracksSheet = false
     }
 
-    val exoPlayer = remember {
+    val exoPlayer = remember(settings.bufferForwardSec, settings.bufferBackSec) {
+        val minBufMs = (settings.bufferForwardSec.coerceIn(5, 60) * 1000)
+        val maxBufMs = (minBufMs * 2).coerceAtLeast(30_000)
+        val backBufMs = (settings.bufferBackSec.coerceIn(5, 60) * 1000)
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(minBufMs, maxBufMs, 1_500, 3_000)
+            .setBackBuffer(backBufMs, true)
+            .build()
+
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
+
         ExoPlayer.Builder(context)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
-            .setSeekBackIncrementMs(10_000L)
-            .setSeekForwardIncrementMs(10_000L)
+            .setSeekBackIncrementMs(settings.seekBackwardSec * 1000L)
+            .setSeekForwardIncrementMs(settings.seekForwardSec * 1000L)
             .build()
     }
 
-    DisposableEffect(Unit) {
+    // Apply requested player orientation & keep screen on
+    DisposableEffect(settings.playerOrientation) {
         val activity = context as? Activity
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when (settings.playerOrientation) {
+            "landscape" -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose {
             val finalTicks = exoPlayer.currentPosition.coerceAtLeast(0L) * 10_000L
             if (!isOffline) {
                 scope.launch {
                     jellyfinRepository.reportPlaybackStopped(
                         PlaybackStopInfo(
-                            itemId = itemId,
+                            itemId = currentItemId,
                             mediaSourceId = mediaSource?.id,
                             playSessionId = playSessionId,
                             positionTicks = finalTicks,
@@ -176,38 +225,57 @@ fun PlayerScreen(
         }
     }
 
+    fun triggerHaptic() {
+        if (settings.enableHaptics) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     suspend fun startStream(
         forceHls: Boolean,
         audioIdx: Int? = selectedAudioIndex,
         subIdx: Int? = selectedSubIndex,
+        overrideStartMs: Long? = null,
     ) {
         errorText = null
         isBuffering = true
-        val offline = downloadRepository.getCompletedDownload(itemId)
+        val session = preferencesStore.currentSession()
+        playbackSpeed = session.defaultPlaybackSpeed
+        exoPlayer.setPlaybackSpeed(playbackSpeed)
+
+        val offline = downloadRepository.getCompletedDownload(currentItemId)
         if (offline != null && !forceHls) {
             isOffline = true
             title = offline.title
             subtitle = offline.subtitle
-            playModeLabel = "Offline"
+            playModeLabel = "OFFLINE"
             val mediaItem = MediaItem.fromUri(Uri.fromFile(File(offline.localFilePath)))
-            exoPlayer.setMediaItem(mediaItem)
+            exoPlayer.setMediaItem(mediaItem, overrideStartMs ?: 0L)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
             return
         }
 
         isOffline = false
-        val session = preferencesStore.currentSession()
-        val detail = jellyfinRepository.getItemDetail(itemId).getOrNull()
+        val detail = jellyfinRepository.getItemDetail(currentItemId).getOrNull()
+        currentDetail = detail
         title = detail?.name ?: "Reproduzindo"
         subtitle = if (detail?.type == "Episode") {
             listOfNotNull(detail.seriesName, detail.episodeCode).joinToString(" · ")
         } else {
             detail?.productionYear?.toString().orEmpty()
         }
-        val resumeMs = ((detail?.userData?.playbackPositionTicks ?: 0L) / 10_000L).coerceAtLeast(0L)
+        val savedResumeMs = ((detail?.userData?.playbackPositionTicks ?: 0L) / 10_000L).coerceAtLeast(0L)
 
-        val pbInfo = jellyfinRepository.getPlaybackInfo(itemId, detail?.userData?.playbackPositionTicks ?: 0L)
+        // Ask resume vs restart if preference enabled and we haven't decided yet
+        if (overrideStartMs == null && !forceHls && positionMs == 0L && session.askResumeOrRestart && savedResumeMs > 15_000L) {
+            pendingResumeMs = savedResumeMs
+            isBuffering = false
+            return
+        }
+
+        val effectiveStartMs = overrideStartMs ?: if (positionMs > 0L) positionMs else savedResumeMs
+        val pbInfo = jellyfinRepository.getPlaybackInfo(currentItemId, effectiveStartMs * 10_000L)
             .getOrElse {
                 errorText = it.message ?: "Erro ao obter stream do Jellyfin"
                 isBuffering = false
@@ -218,13 +286,33 @@ fun PlayerScreen(
         mediaSource = source
         playSessionId = pbInfo.playSessionId
 
-        val resolvedAudio = AudioCapabilityHelper.resolveAudioStream(source, audioIdx)
+        val resolvedAudio = AudioCapabilityHelper.resolveAudioStream(
+            source = source,
+            requestedIndex = audioIdx,
+            preferredLanguage = session.preferredAudioLang,
+        )
         val effectiveAudioIdx = resolvedAudio?.index
         if (selectedAudioIndex == null && effectiveAudioIdx != null) {
             selectedAudioIndex = effectiveAudioIdx
         }
 
-        val audioDirectlySupported = AudioCapabilityHelper.canDirectPlayAudio(source, effectiveAudioIdx)
+        val resolvedSub = AudioCapabilityHelper.resolveSubtitleStream(
+            source = source,
+            requestedIndex = subIdx,
+            preferredLanguage = session.preferredSubtitleLang,
+            mode = session.subtitleMode,
+        )
+        val effectiveSubIdx = if (subIdx == -1 || session.subtitleMode == "off") -1 else resolvedSub?.index
+        if (selectedSubIndex == null && effectiveSubIdx != null) {
+            selectedSubIndex = effectiveSubIdx
+        }
+
+        val audioDirectlySupported = AudioCapabilityHelper.canDirectPlayAudio(
+            source = source,
+            requestedAudioIndex = effectiveAudioIdx,
+            preferredLanguage = session.preferredAudioLang,
+            forceStereo = session.forceStereoAudio,
+        )
         val useDirect = !forceHls &&
             session.preferDirectPlay &&
             (source?.supportsDirectPlay != false) &&
@@ -232,27 +320,27 @@ fun PlayerScreen(
 
         val streamUrl = if (useDirect) {
             isHlsFallback = false
-            playModeLabel = "Direct Play"
+            playModeLabel = "DIRECT PLAY"
             JellyfinUrlBuilder.directStreamUrl(
                 serverUrl = session.serverUrl,
-                itemId = itemId,
+                itemId = currentItemId,
                 mediaSourceId = source?.id,
                 accessToken = session.accessToken,
             )
         } else {
             isHlsFallback = true
             hasTriggeredAudioFallback = true
-            playModeLabel = if (!audioDirectlySupported && !forceHls) "HLS · Áudio AAC" else "HLS Transcode"
+            playModeLabel = if (!audioDirectlySupported && !forceHls) "HLS · AAC" else "HLS"
             JellyfinUrlBuilder.hlsTranscodeUrl(
                 serverUrl = session.serverUrl,
-                itemId = itemId,
+                itemId = currentItemId,
                 mediaSourceId = source?.id,
                 accessToken = session.accessToken,
                 deviceId = session.deviceId,
                 playSessionId = pbInfo.playSessionId,
                 maxBitrateBps = session.maxBitrateMbps * 1_000_000L,
                 audioStreamIndex = effectiveAudioIdx,
-                subtitleStreamIndex = subIdx?.takeIf { it >= 0 },
+                subtitleStreamIndex = effectiveSubIdx?.takeIf { it >= 0 },
             )
         }
 
@@ -262,8 +350,8 @@ fun PlayerScreen(
             .map { sub ->
                 val url = JellyfinUrlBuilder.subtitleUrl(
                     serverUrl = session.serverUrl,
-                    itemId = itemId,
-                    mediaSourceId = source?.id ?: itemId,
+                    itemId = currentItemId,
+                    mediaSourceId = source?.id ?: currentItemId,
                     stream = sub,
                     accessToken = session.accessToken,
                 )
@@ -271,7 +359,7 @@ fun PlayerScreen(
                     .setMimeType(MimeTypes.TEXT_VTT)
                     .setLanguage(sub.language)
                     .setLabel(sub.friendlyLabel)
-                    .setSelectionFlags(if (sub.index == subIdx || (subIdx == null && sub.isDefault)) C.SELECTION_FLAG_DEFAULT else 0)
+                    .setSelectionFlags(if (sub.index == effectiveSubIdx) C.SELECTION_FLAG_DEFAULT else 0)
                     .build()
             }
 
@@ -283,32 +371,54 @@ fun PlayerScreen(
             }
             .build()
 
-        val startPosMs = if (positionMs > 0L) positionMs else resumeMs
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, effectiveSubIdx == -1)
+            .build()
         exoPlayer.volume = 1f
-        exoPlayer.setMediaItem(mediaItem, startPosMs)
+        exoPlayer.setMediaItem(mediaItem, effectiveStartMs)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
 
         jellyfinRepository.reportPlaybackStart(
             PlaybackStartInfo(
-                itemId = itemId,
+                itemId = currentItemId,
                 mediaSourceId = source?.id,
                 playSessionId = pbInfo.playSessionId,
-                positionTicks = startPosMs * 10_000L,
+                positionTicks = effectiveStartMs * 10_000L,
                 playMethod = if (useDirect) "DirectStream" else "Transcode",
                 audioStreamIndex = effectiveAudioIdx,
-                subtitleStreamIndex = subIdx?.takeIf { it >= 0 },
+                subtitleStreamIndex = effectiveSubIdx?.takeIf { it >= 0 },
             ),
         )
     }
 
-    // Listen for playback errors AND silent-audio tracks in Direct Play -> auto-switch to HLS AAC!
-    DisposableEffect(exoPlayer) {
+    // Auto-fallback for silent audio tracks + Auto-play next episode on STATE_ENDED
+    DisposableEffect(exoPlayer, settings.autoPlayNextEpisode) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                }
+                if (playbackState == Player.STATE_ENDED && settings.autoPlayNextEpisode) {
+                    val detail = currentDetail
+                    if (detail?.type == "Episode" && !detail.seriesId.isNullOrBlank()) {
+                        scope.launch {
+                            val eps = jellyfinRepository.getEpisodes(detail.seriesId, detail.seasonId).getOrNull().orEmpty()
+                            val idx = eps.indexOfFirst { it.id == detail.id }
+                            val nextEp = if (idx >= 0 && idx + 1 < eps.size) eps[idx + 1] else null
+                            if (nextEp != null) {
+                                currentItemId = nextEp.id
+                                positionMs = 0L
+                                selectedAudioIndex = null
+                                selectedSubIndex = null
+                                hasTriggeredAudioFallback = false
+                                onPlayNextEpisode(nextEp.id)
+                                startStream(forceHls = false, overrideStartMs = 0L)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -327,8 +437,6 @@ fun PlayerScreen(
                         group.isTrackSelected(idx) && group.isTrackSupported(idx)
                     }
                 }
-
-                // Video loaded cleanly, source expects audio, but ExoPlayer couldn't decode/select any audio track -> seamless AAC HLS fallback!
                 val hasVideoGroup = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
                 if (hasVideoGroup && !hasActivePlayableAudio) {
                     hasTriggeredAudioFallback = true
@@ -354,7 +462,7 @@ fun PlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(itemId) {
+    LaunchedEffect(currentItemId) {
         hasTriggeredAudioFallback = false
         startStream(forceHls = false)
     }
@@ -368,7 +476,7 @@ fun PlayerScreen(
             if (!isOffline && tickCounter % 10 == 0 && durationMs > 0L) {
                 jellyfinRepository.reportPlaybackProgress(
                     PlaybackStartInfo(
-                        itemId = itemId,
+                        itemId = currentItemId,
                         mediaSourceId = mediaSource?.id,
                         playSessionId = playSessionId,
                         positionTicks = positionMs * 10_000L,
@@ -404,12 +512,12 @@ fun PlayerScreen(
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
                             controlsVisible = true
-                            exoPlayer.seekBack()
+                            exoPlayer.seekTo((exoPlayer.currentPosition - settings.seekBackwardSec * 1000L).coerceAtLeast(0L))
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                             controlsVisible = true
-                            exoPlayer.seekForward()
+                            exoPlayer.seekTo((exoPlayer.currentPosition + settings.seekForwardSec * 1000L).coerceAtMost(durationMs.coerceAtLeast(1L)))
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -422,11 +530,113 @@ fun PlayerScreen(
                     false
                 }
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { controlsVisible = !controlsVisible },
-            ),
+            // Tap to toggle HUD & Press-and-Hold for temporary speed boost
+            .pointerInput(settings.gestureHoldSpeed, settings.holdPlaybackSpeed, playbackSpeed) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onPress = {
+                        if (settings.gestureHoldSpeed) {
+                            val boostJob = scope.launch {
+                                delay(360)
+                                isHoldBoosting = true
+                                triggerHaptic()
+                                exoPlayer.setPlaybackSpeed(settings.holdPlaybackSpeed)
+                                gestureHudLabel = "${settings.holdPlaybackSpeed}x  ▶▶"
+                            }
+                            tryAwaitRelease()
+                            boostJob.cancel()
+                            if (isHoldBoosting) {
+                                isHoldBoosting = false
+                                exoPlayer.setPlaybackSpeed(playbackSpeed)
+                                gestureHudLabel = null
+                            }
+                        } else {
+                            tryAwaitRelease()
+                        }
+                    },
+                )
+            }
+            // Horizontal seek & left-brightness / right-volume drag gestures
+            .pointerInput(
+                settings.gestureHorizontalSeek,
+                settings.gestureLeftBrightness,
+                settings.gestureRightVolume,
+                durationMs,
+            ) {
+                var dragMode = 0 // 0=undecided, 1=horizontal, 2=brightness, 3=volume
+                var dragAccumX = 0f
+                var dragAccumY = 0f
+                var startPosMs = 0L
+                val activity = context as? Activity
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                var startBrightness = 0.5f
+                var startVolume = 0
+
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        dragMode = 0
+                        dragAccumX = 0f
+                        dragAccumY = 0f
+                        startPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                        val curB = activity?.window?.attributes?.screenBrightness ?: -1f
+                        startBrightness = if (curB in 0f..1f) curB else 0.5f
+                        startVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 5
+                    },
+                    onDragEnd = {
+                        if (dragMode == 1 && durationMs > 0L) {
+                            val deltaSec = (dragAccumX / 12f).toLong()
+                            val target = (startPosMs + deltaSec * 1000L).coerceIn(0L, durationMs)
+                            exoPlayer.seekTo(target)
+                            positionMs = target
+                        }
+                        dragMode = 0
+                        gestureHudLabel = null
+                    },
+                    onDragCancel = {
+                        dragMode = 0
+                        gestureHudLabel = null
+                    },
+                    onDrag = { change, dragAmount ->
+                        dragAccumX += dragAmount.x
+                        dragAccumY += dragAmount.y
+                        if (dragMode == 0 && (abs(dragAccumX) > 22f || abs(dragAccumY) > 22f)) {
+                            dragMode = if (abs(dragAccumX) > abs(dragAccumY)) {
+                                if (settings.gestureHorizontalSeek) 1 else -1
+                            } else if (change.position.x < size.width * 0.5f) {
+                                if (settings.gestureLeftBrightness) 2 else -1
+                            } else {
+                                if (settings.gestureRightVolume) 3 else -1
+                            }
+                        }
+
+                        when (dragMode) {
+                            1 -> {
+                                val deltaSec = (dragAccumX / 12f).toLong()
+                                val sign = if (deltaSec >= 0) "+" else ""
+                                val preview = (startPosMs + deltaSec * 1000L).coerceIn(0L, durationMs.coerceAtLeast(1L))
+                                gestureHudLabel = "${sign}${deltaSec}s  ·  ${formatDuration(preview)}"
+                            }
+                            2 -> {
+                                val delta = -dragAccumY / (size.height * 0.65f)
+                                val nextB = (startBrightness + delta).coerceIn(0.02f, 1.0f)
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    lp.screenBrightness = nextB
+                                    win.attributes = lp
+                                }
+                                gestureHudLabel = "BRILHO  ${(nextB * 100).toInt()}%"
+                            }
+                            3 -> {
+                                val maxVol = (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+                                val deltaSteps = (-dragAccumY / (size.height * 0.55f) * maxVol).toInt()
+                                val nextVol = (startVolume + deltaSteps).coerceIn(0, maxVol)
+                                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                gestureHudLabel = "VOLUME  ${(nextVol * 100 / maxVol)}%"
+                            }
+                        }
+                    },
+                )
+            },
     ) {
         AndroidView(
             factory = { ctx ->
@@ -436,17 +646,118 @@ fun PlayerScreen(
                     keepScreenOn = true
                 }
             },
+            update = { view ->
+                view.player = exoPlayer
+                view.subtitleView?.let { subView ->
+                    subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
+                    val style = when (settings.subtitleBackground) {
+                        "box" -> CaptionStyleCompat(
+                            AndroidColor.WHITE,
+                            AndroidColor.argb(170, 0, 0, 0),
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                            AndroidColor.TRANSPARENT,
+                            null,
+                        )
+                        "none" -> CaptionStyleCompat(
+                            AndroidColor.WHITE,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                            AndroidColor.TRANSPARENT,
+                            null,
+                        )
+                        else -> CaptionStyleCompat(
+                            AndroidColor.WHITE,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                            AndroidColor.BLACK,
+                            null,
+                        )
+                    }
+                    subView.setStyle(style)
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (isBuffering && errorText == null) {
+        // Minimal Gesture HUD Pill
+        if (gestureHudLabel != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xD908080A))
+                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = gestureHudLabel!!,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+            }
+        }
+
+        if (isBuffering && errorText == null && pendingResumeMs == null) {
             CircularProgressIndicator(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(38.dp),
-                color = Color.White,
-                strokeWidth = 2.5.dp,
+                    .size(36.dp),
+                color = palette.textPrimary,
+                strokeWidth = 2.dp,
             )
+        }
+
+        // Ask Resume vs Start Over Dialog
+        pendingResumeMs?.let { resumePos ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.82f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassPanel(
+                    modifier = Modifier
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth(0.88f),
+                    strong = true,
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = "Retomar reprodução?",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.textPrimary,
+                        )
+                        Text(
+                            text = "Você parou em ${formatDuration(resumePos)}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary,
+                        )
+                        VelvetPrimaryButton(
+                            text = "Retomar de ${formatDuration(resumePos)}",
+                            icon = Icons.Rounded.PlayArrow,
+                            onClick = {
+                                pendingResumeMs = null
+                                scope.launch { startStream(forceHls = false, overrideStartMs = resumePos) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        VelvetGlassButton(
+                            text = "Começar do início",
+                            onClick = {
+                                pendingResumeMs = null
+                                scope.launch { startStream(forceHls = false, overrideStartMs = 0L) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
         }
 
         if (errorText != null) {
@@ -476,9 +787,9 @@ fun PlayerScreen(
             }
         }
 
-        // Apple TV / Linear minimalist HUD overlay
+        // Minimalist HUD Controls Overlay
         AnimatedVisibility(
-            visible = controlsVisible && errorText == null,
+            visible = controlsVisible && errorText == null && pendingResumeMs == null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -497,7 +808,6 @@ fun PlayerScreen(
                         ),
                     ),
             ) {
-                // Top Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -505,19 +815,19 @@ fun PlayerScreen(
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .align(Alignment.TopCenter),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     VelvetGlassIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Voltar",
                         onClick = onBack,
-                        size = 40.dp,
+                        size = 38.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -525,7 +835,7 @@ fun PlayerScreen(
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = palette.textSecondary,
                                 maxLines = 1,
                             )
                         }
@@ -533,10 +843,10 @@ fun PlayerScreen(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0x990A0A0D))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
                     ) {
                         Text(
                             text = playModeLabel,
@@ -549,6 +859,7 @@ fun PlayerScreen(
                         text = "${playbackSpeed}x",
                         icon = Icons.Rounded.Speed,
                         onClick = {
+                            triggerHaptic()
                             playbackSpeed = when (playbackSpeed) {
                                 1.0f -> 1.25f
                                 1.25f -> 1.5f
@@ -564,30 +875,37 @@ fun PlayerScreen(
                             icon = Icons.Rounded.Subtitles,
                             contentDescription = "Áudio e Legendas",
                             onClick = { showTracksSheet = true },
-                            size = 40.dp,
+                            size = 38.dp,
                         )
                     }
                 }
 
-                // Center Transport Controls
+                // Center Transport Controls using configured seekForwardSec / seekBackwardSec
                 Row(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    VelvetGlassIconButton(
-                        icon = Icons.Rounded.Replay10,
-                        contentDescription = "Voltar 10s",
-                        onClick = { exoPlayer.seekBack() },
-                        size = 50.dp,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        VelvetGlassIconButton(
+                            icon = Icons.Rounded.Replay10,
+                            contentDescription = "Voltar ${settings.seekBackwardSec}s",
+                            onClick = {
+                                triggerHaptic()
+                                exoPlayer.seekTo((exoPlayer.currentPosition - settings.seekBackwardSec * 1000L).coerceAtLeast(0L))
+                            },
+                            size = 48.dp,
+                        )
+                        Text("-${settings.seekBackwardSec}s", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    }
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(62.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(palette.textPrimary)
                             .focusable()
                             .clickable {
+                                triggerHaptic()
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             },
                         contentAlignment = Alignment.Center,
@@ -596,15 +914,21 @@ fun PlayerScreen(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
                             tint = Color.Black,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(30.dp),
                         )
                     }
-                    VelvetGlassIconButton(
-                        icon = Icons.Rounded.Forward10,
-                        contentDescription = "Avançar 10s",
-                        onClick = { exoPlayer.seekForward() },
-                        size = 50.dp,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        VelvetGlassIconButton(
+                            icon = Icons.Rounded.Forward10,
+                            contentDescription = "Avançar ${settings.seekForwardSec}s",
+                            onClick = {
+                                triggerHaptic()
+                                exoPlayer.seekTo((exoPlayer.currentPosition + settings.seekForwardSec * 1000L).coerceAtMost(durationMs.coerceAtLeast(1L)))
+                            },
+                            size = 48.dp,
+                        )
+                        Text("+${settings.seekForwardSec}s", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    }
                 }
 
                 // Bottom Scrubbing Bar
@@ -622,8 +946,8 @@ fun PlayerScreen(
                             exoPlayer.seekTo(target)
                         },
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
+                            thumbColor = palette.textPrimary,
+                            activeTrackColor = palette.accent,
                             inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                         ),
                     )
@@ -635,12 +959,12 @@ fun PlayerScreen(
                         Text(
                             text = formatDuration(positionMs),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = palette.textPrimary,
                         )
                         if (!isOffline) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .clickable {
                                         positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                                         scope.launch { startStream(forceHls = !isHlsFallback) }
@@ -656,7 +980,7 @@ fun PlayerScreen(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = if (isHlsFallback) "Tentar Direct Play" else "Forçar HLS",
+                                    text = if (isHlsFallback) "TENTAR DIRECT PLAY" else "FORÇAR HLS",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
                                 )
@@ -665,7 +989,7 @@ fun PlayerScreen(
                         Text(
                             text = formatDuration(durationMs),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = palette.textSecondary,
                         )
                     }
                 }
@@ -679,7 +1003,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color.Black.copy(alpha = 0.76f))
                     .clickable { showTracksSheet = false },
                 contentAlignment = Alignment.Center,
             ) {
@@ -688,7 +1012,7 @@ fun PlayerScreen(
                         .widthIn(max = 460.dp)
                         .fillMaxWidth(0.88f)
                         .clickable(enabled = false) {},
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(6.dp),
                     strong = true,
                     contentPadding = PaddingValues(18.dp),
                 ) {
@@ -697,12 +1021,12 @@ fun PlayerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         item {
-                            Text("Áudio e Legendas", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                            Text("Áudio e Legendas", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         if (audioStreams.isNotEmpty()) {
                             item {
-                                Text("ÁUDIO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                Text("╪  ÁUDIO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                             }
                             items(audioStreams, key = { "a_${it.index}" }) { stream ->
                                 TrackOptionRow(
@@ -714,7 +1038,11 @@ fun PlayerScreen(
                                         showTracksSheet = false
                                         scope.launch {
                                             val directOk = !isHlsFallback &&
-                                                AudioCapabilityHelper.isCodecDirectlyDecodable(stream.codec, stream.channels)
+                                                AudioCapabilityHelper.isCodecDirectlyDecodable(
+                                                    stream.codec,
+                                                    stream.channels,
+                                                    forceStereo = settings.forceStereoAudio,
+                                                )
                                             if (directOk && selectExoAudioTrack(exoPlayer, stream)) {
                                                 // Switched seamlessly inside ExoPlayer
                                             } else {
@@ -727,7 +1055,7 @@ fun PlayerScreen(
                         }
                         item {
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("LEGENDAS", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                            Text("╪  LEGENDAS", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                         }
                         item {
                             TrackOptionRow(
@@ -823,8 +1151,8 @@ private fun TrackOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.09f) else Color.Transparent)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -841,7 +1169,7 @@ private fun TrackOptionRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = palette.accent,
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }

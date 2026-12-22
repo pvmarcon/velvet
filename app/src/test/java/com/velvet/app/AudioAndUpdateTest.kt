@@ -76,4 +76,38 @@ class AudioAndUpdateTest {
         assertNull(AppUpdateManager.findBestUpdate(releases, "1.0.5"))
         assertNull(AppUpdateManager.findBestUpdate(releases, "1.0.6"))
     }
+
+    @Test
+    fun `audio and subtitle resolvers honor language preferences, modes, and force stereo`() {
+        val source = MediaSourceInfo(
+            id = "ms2",
+            mediaStreams = listOf(
+                MediaStream(index = 1, type = "Audio", codec = "aac", channels = 6, language = "eng", isDefault = true),
+                MediaStream(index = 2, type = "Audio", codec = "aac", channels = 2, language = "por"),
+                MediaStream(index = 3, type = "Subtitle", codec = "srt", language = "eng", isDefault = true),
+                MediaStream(index = 4, type = "Subtitle", codec = "srt", language = "por", isForced = true),
+            ),
+        )
+
+        assertEquals(2, AudioCapabilityHelper.resolveAudioStream(source, null, preferredLanguage = "por")?.index)
+        assertEquals(1, AudioCapabilityHelper.resolveAudioStream(source, null, preferredLanguage = "eng")?.index)
+
+        // Force stereo rejects 6ch direct play
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("aac", 6, forceStereo = true))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("aac", 2, forceStereo = true))
+
+        // Subtitle modes
+        assertEquals(4, AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "forced")?.index)
+        assertNull(AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "off"))
+        assertEquals(4, AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "always")?.index)
+
+        val stats = com.velvet.app.data.repository.StorageStats(
+            totalDeviceBytes = 100_000L,
+            usedDeviceBytes = 80_000L,
+            appDownloadsBytes = 10_000L,
+            appCacheBytes = 5_000L,
+        )
+        assertEquals(0.15f, stats.appFraction, 0.001f)
+        assertEquals(0.65f, stats.otherUsedFraction, 0.001f)
+    }
 }

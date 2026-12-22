@@ -89,22 +89,24 @@ fun AmbientOledBackdrop(
                     ),
             )
         }
-        androidx.compose.foundation.Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(200.dp),
-        ) {
-            val step = 6.dp.toPx()
-            var y = step
-            while (y < size.height) {
-                val fade = (1f - (y / size.height)) * 0.028f
-                drawLine(
-                    color = Color(0xFFECEAE4).copy(alpha = fade),
-                    start = androidx.compose.ui.geometry.Offset(0f, y),
-                    end = androidx.compose.ui.geometry.Offset(size.width, y),
-                    strokeWidth = 0.5.dp.toPx(),
-                )
-                y += step
+        if (com.velvet.app.ui.theme.LocalVelvetAppearance.current.enableScanlines) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+            ) {
+                val step = 6.dp.toPx()
+                var y = step
+                while (y < size.height) {
+                    val fade = (1f - (y / size.height)) * 0.028f
+                    drawLine(
+                        color = Color(0xFFECEAE4).copy(alpha = fade),
+                        start = androidx.compose.ui.geometry.Offset(0f, y),
+                        end = androidx.compose.ui.geometry.Offset(size.width, y),
+                        strokeWidth = 0.5.dp.toPx(),
+                    )
+                    y += step
+                }
             }
         }
         content()

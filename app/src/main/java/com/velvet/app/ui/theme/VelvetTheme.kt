@@ -147,8 +147,18 @@ data class VelvetPalette(
     val badgeError: Color,
 )
 
+@Immutable
+data class VelvetAppearanceConfig(
+    val enableScanlines: Boolean = true,
+    val showPosterRatings: Boolean = true,
+)
+
 val LocalVelvetPalette = staticCompositionLocalOf {
     VelvetThemePreset.VELVET_OLED.toPalette()
+}
+
+val LocalVelvetAppearance = staticCompositionLocalOf {
+    VelvetAppearanceConfig()
 }
 
 fun VelvetThemePreset.toPalette(): VelvetPalette = VelvetPalette(
@@ -171,6 +181,7 @@ fun VelvetThemePreset.toPalette(): VelvetPalette = VelvetPalette(
 @Composable
 fun VelvetTheme(
     preset: VelvetThemePreset = VelvetThemePreset.VELVET_OLED,
+    appearance: VelvetAppearanceConfig = VelvetAppearanceConfig(),
     content: @Composable () -> Unit,
 ) {
     val animSpec = tween<Color>(durationMillis = 260)
@@ -218,7 +229,10 @@ fun VelvetTheme(
         onError = Color.Black,
     )
 
-    CompositionLocalProvider(LocalVelvetPalette provides palette) {
+    CompositionLocalProvider(
+        LocalVelvetPalette provides palette,
+        LocalVelvetAppearance provides appearance,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = VelvetTypography,

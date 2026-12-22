@@ -77,7 +77,7 @@ fun LibraryScreen(
         }
     }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.2f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.06f) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

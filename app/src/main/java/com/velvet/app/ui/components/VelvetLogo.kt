@@ -125,23 +125,23 @@ fun VelvetEmblem(
 @Composable
 fun VelvetWordmark(
     modifier: Modifier = Modifier,
-    emblemSize: Dp = 32.dp,
-    fontSize: TextUnit = 22.sp,
+    emblemSize: Dp = 26.dp,
+    fontSize: TextUnit = 18.sp,
     animatedGlow: Boolean = false,
 ) {
     val palette = VelvetColors.current
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         VelvetEmblem(size = emblemSize, animatedGlow = animatedGlow)
         Text(
-            text = "VELVET",
+            text = "Velvet",
             color = palette.textPrimary,
             fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 3.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.4).sp,
         )
     }
 }

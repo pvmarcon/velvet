@@ -188,7 +188,7 @@ fun JellyseerrScreen(
         }
     }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.26f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.06f) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -414,8 +414,8 @@ fun JellyseerrScreen(
                             items(requests, key = { it.id }) { req ->
                                 GlassPanel(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    contentPadding = PaddingValues(14.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(13.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -575,10 +575,10 @@ private fun JellyseerrRequestDialog(
     ) {
         GlassPanel(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 500.dp)
                 .fillMaxWidth(0.92f)
                 .clickable(enabled = false) {},
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(14.dp),
             strong = true,
             contentPadding = PaddingValues(0.dp),
         ) {
@@ -769,7 +769,7 @@ private fun JellyseerrSetupView(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.3f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.07f) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -780,7 +780,7 @@ private fun JellyseerrSetupView(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = 440.dp)
                     .padding(bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -792,10 +792,10 @@ private fun JellyseerrSetupView(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
                         tint = palette.accentSoft,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                     Column {
-                        Text("Integrar Jellyseerr", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+                        Text("Integrar Jellyseerr", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
                         Text(
                             "Peça novos filmes e séries direto dentro do Velvet.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -819,9 +819,9 @@ private fun JellyseerrSetupView(
 
                 GlassPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(14.dp),
                     strong = true,
-                    contentPadding = PaddingValues(20.dp),
+                    contentPadding = PaddingValues(18.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         VelvetTextField(

@@ -64,7 +64,7 @@ fun DownloadsScreen(
         .filter { it.downloadStatus == DownloadStatus.COMPLETED }
         .sumOf { it.downloadedBytes.coerceAtLeast(it.totalBytes) }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.2f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.06f) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -73,19 +73,19 @@ fun DownloadsScreen(
                 start = 18.dp,
                 end = 18.dp,
                 top = 12.dp,
-                bottom = if (isWideLayout) 36.dp else 112.dp,
+                bottom = if (isWideLayout) 36.dp else 96.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Downloads Offline",
+                        text = "Offline",
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.textPrimary,
                     )
                     Text(
-                        text = "Assista seus filmes e episódios mesmo sem internet.",
+                        text = "Filmes e episódios salvos neste dispositivo.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary,
                     )
@@ -95,9 +95,9 @@ fun DownloadsScreen(
             item(key = "storage_summary") {
                 GlassPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(12.dp),
                     strong = true,
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(14.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -111,19 +111,19 @@ fun DownloadsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.DownloadForOffline,
                                 contentDescription = null,
-                                tint = palette.accentSoft,
-                                modifier = Modifier.size(26.dp),
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(22.dp),
                             )
                             Column {
                                 Text(
-                                    text = "${downloads.count { it.downloadStatus == DownloadStatus.COMPLETED }} itens prontos offline",
+                                    text = "${downloads.count { it.downloadStatus == DownloadStatus.COMPLETED }} itens prontos",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.textPrimary,
                                 )
                                 Text(
-                                    text = "Espaço utilizado: ${formatBytes(totalBytes)}",
+                                    text = "Armazenamento: ${formatBytes(totalBytes)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
+                                    color = palette.textMuted,
                                 )
                             }
                         }
@@ -135,27 +135,27 @@ fun DownloadsScreen(
                 item(key = "empty") {
                     GlassPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(24.dp),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DownloadForOffline,
                                 contentDescription = null,
                                 tint = palette.textMuted,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(32.dp),
                             )
                             Text(
                                 text = "Nenhum download ainda",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = palette.textPrimary,
                             )
                             Text(
-                                text = "Abra qualquer filme ou episódio e toque no ícone de download para salvar no dispositivo.",
+                                text = "Abra qualquer filme ou episódio e toque no ícone de download.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary,
                             )
@@ -191,8 +191,8 @@ private fun DownloadItemCard(
             .fillMaxWidth()
             .focusable()
             .clickable(enabled = status == DownloadStatus.COMPLETED, onClick = onPlay),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -201,11 +201,11 @@ private fun DownloadItemCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(68.dp)
+                    .width(58.dp)
                     .aspectRatio(0.68f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF121218))
-                    .border(1.dp, palette.glassBorder.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF101014))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(7.dp)),
             ) {
                 if (!entity.posterUrl.isNullOrBlank()) {
                     AsyncImage(

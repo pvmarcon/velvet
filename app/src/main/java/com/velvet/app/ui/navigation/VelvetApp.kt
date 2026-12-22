@@ -16,14 +16,18 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -31,9 +35,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.velvet.app.data.local.VelvetSessionState
+import com.velvet.app.data.update.AppUpdateInfo
+import com.velvet.app.data.update.UpdateInstallResult
 import com.velvet.app.di.VelvetContainer
 import com.velvet.app.ui.components.FloatingGlassNavBar
 import com.velvet.app.ui.components.TvGlassNavRail
+import com.velvet.app.ui.components.UpdatePromptBanner
 import com.velvet.app.ui.components.VelvetNavItem
 import com.velvet.app.ui.components.rememberIsTvOrWideLayout
 import com.velvet.app.ui.screens.auth.AuthScreen
@@ -47,6 +54,7 @@ import com.velvet.app.ui.screens.search.SearchScreen
 import com.velvet.app.ui.screens.settings.SettingsScreen
 import com.velvet.app.ui.screens.splash.VelvetSplashScreen
 import com.velvet.app.ui.theme.VelvetTheme
+import kotlinx.coroutines.launch
 
 object VelvetRoutes {
     const val SPLASH = "splash"
@@ -66,10 +74,47 @@ object VelvetRoutes {
 
 @Composable
 fun VelvetApp(container: VelvetContainer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val session by container.preferencesStore.sessionFlow.collectAsState(initial = VelvetSessionState())
     val isWideLayout = rememberIsTvOrWideLayout()
     val navController = rememberNavController()
     var pendingJellyseerrQuery by remember { mutableStateOf("") }
+
+    // Global auto-update state
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableFloatStateOf(0f) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        container.appUpdateManager.checkForUpdate().onSuccess { found ->
+            availableUpdate = found
+        }
+    }
+
+    fun triggerUpdateInstall() {
+        val target = availableUpdate ?: return
+        if (isDownloadingUpdate) return
+        scope.launch {
+            isDownloadingUpdate = true
+            updateProgress = 0f
+            updateStatusMessage = "Baixando Velvet v${target.latestVersion}..."
+            when (val res = container.appUpdateManager.downloadAndInstall(context, target) { updateProgress = it }) {
+                UpdateInstallResult.InstallerLaunched -> {
+                    updateStatusMessage = "Instalador aberto. Confirme para atualizar."
+                }
+                UpdateInstallResult.NeedsInstallPermission -> {
+                    updateStatusMessage = "Permita instalar apps do Velvet e toque em Atualizar novamente."
+                }
+                is UpdateInstallResult.Error -> {
+                    updateStatusMessage = res.message
+                }
+            }
+            isDownloadingUpdate = false
+        }
+    }
 
     val topLevelItems = remember {
         listOf(
@@ -87,6 +132,10 @@ fun VelvetApp(container: VelvetContainer) {
         val navBackStack by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStack?.destination?.route.orEmpty()
         val showChrome = currentRoute in topLevelRoutes
+        val showUpdateBanner = availableUpdate != null &&
+            !updateDismissed &&
+            currentRoute != VelvetRoutes.SPLASH &&
+            !currentRoute.startsWith("player/")
 
         fun navigateTopLevel(route: String) {
             if (route == currentRoute) return
@@ -115,8 +164,8 @@ fun VelvetApp(container: VelvetContainer) {
                     NavHost(
                         navController = navController,
                         startDestination = VelvetRoutes.SPLASH,
-                        enterTransition = { fadeIn(tween(240)) },
-                        exitTransition = { fadeOut(tween(180)) },
+                        enterTransition = { fadeIn(tween(220)) },
+                        exitTransition = { fadeOut(tween(160)) },
                     ) {
                         composable(VelvetRoutes.SPLASH) {
                             VelvetSplashScreen(
@@ -193,6 +242,24 @@ fun VelvetApp(container: VelvetContainer) {
                                 preferencesStore = container.preferencesStore,
                                 jellyfinRepository = container.jellyfinRepository,
                                 jellyseerrRepository = container.jellyseerrRepository,
+                                availableUpdate = availableUpdate,
+                                isDownloadingUpdate = isDownloadingUpdate,
+                                updateProgress = updateProgress,
+                                onCheckForUpdates = {
+                                    container.appUpdateManager.checkForUpdate().fold(
+                                        onSuccess = { found ->
+                                            availableUpdate = found
+                                            updateDismissed = false
+                                            if (found != null) {
+                                                "Nova versão v${found.latestVersion} encontrada!"
+                                            } else {
+                                                "Você já está na versão mais recente."
+                                            }
+                                        },
+                                        onFailure = { "Não foi possível verificar agora." },
+                                    )
+                                },
+                                onInstallUpdate = ::triggerUpdateInstall,
                                 isWideLayout = isWideLayout,
                                 onLoggedOut = {
                                     navController.navigate(VelvetRoutes.AUTH) {
@@ -206,10 +273,10 @@ fun VelvetApp(container: VelvetContainer) {
                             route = VelvetRoutes.DETAIL,
                             arguments = listOf(navArgument("itemId") { type = NavType.StringType }),
                             enterTransition = {
-                                slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(280)) + fadeIn(tween(240))
+                                slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(240)) + fadeIn(tween(200))
                             },
                             exitTransition = {
-                                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(240)) + fadeOut(tween(200))
+                                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(220)) + fadeOut(tween(180))
                             },
                         ) { backStack ->
                             val itemId = backStack.arguments?.getString("itemId").orEmpty()
@@ -246,6 +313,17 @@ fun VelvetApp(container: VelvetContainer) {
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
+
+                    // Global non-intrusive Linear/Apple update banner
+                    UpdatePromptBanner(
+                        update = if (showUpdateBanner) availableUpdate else null,
+                        isDownloading = isDownloadingUpdate,
+                        progress = updateProgress,
+                        statusMessage = updateStatusMessage,
+                        onUpdateClick = ::triggerUpdateInstall,
+                        onDismiss = { updateDismissed = true },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
             }
         }

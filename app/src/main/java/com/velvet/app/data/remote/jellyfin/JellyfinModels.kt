@@ -165,7 +165,7 @@ data class DeviceProfileDto(
                     container = "mp4,m4v,mkv,webm,mov,ts",
                     type = "Video",
                     videoCodec = "h264,hevc,vp9,av1,mpeg4",
-                    audioCodec = "aac,mp3,opus,flac,vorbis,ac3,eac3,dts,dca",
+                    audioCodec = "aac,mp3,opus,flac,vorbis",
                 ),
             ),
             transcodingProfiles = listOf(

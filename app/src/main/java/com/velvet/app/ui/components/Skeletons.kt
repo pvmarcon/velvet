@@ -31,43 +31,41 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.velvet.app.ui.theme.VelvetColors
 
 @Composable
 fun rememberVelvetShimmerBrush(): Brush {
     val transition = rememberInfiniteTransition(label = "velvetShimmer")
     val progress by transition.animateFloat(
-        initialValue = -400f,
-        targetValue = 1200f,
+        initialValue = -350f,
+        targetValue = 1100f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "shimmerOffset",
     )
     return Brush.linearGradient(
         colors = listOf(
-            Color(0xFF0E0E13),
-            Color(0xFF1F1D2B),
-            Color(0xFF0E0E13),
+            Color(0xFF0A0A0D),
+            Color(0xFF15151A),
+            Color(0xFF0A0A0D),
         ),
         start = Offset(progress, 0f),
-        end = Offset(progress + 380f, 260f),
+        end = Offset(progress + 340f, 180f),
     )
 }
 
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(8.dp),
 ) {
     val brush = rememberVelvetShimmerBrush()
-    val palette = VelvetColors.current
     Box(
         modifier = modifier
             .clip(shape)
             .background(brush)
-            .border(1.dp, palette.glassBorder.copy(alpha = 0.14f), shape),
+            .border(0.5.dp, Color.White.copy(alpha = 0.06f), shape),
     )
 }
 
@@ -79,36 +77,18 @@ fun HomeSkeleton(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 110.dp),
+            .padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // Hero skeleton
         ShimmerBox(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(if (isWide) 360.dp else 410.dp),
-            shape = RoundedCornerShape(28.dp),
+                .height(if (isWide) 400.dp else 460.dp),
+            shape = RoundedCornerShape(0.dp),
         )
-
-        // Continue watching skeleton row
-        SkeletonRowSection(
-            cardWidth = 230.dp,
-            cardHeight = 132.dp,
-            count = 4,
-        )
-
-        // Poster shelf skeleton rows
-        SkeletonRowSection(
-            cardWidth = 132.dp,
-            cardHeight = 198.dp,
-            count = 6,
-        )
-        SkeletonRowSection(
-            cardWidth = 132.dp,
-            cardHeight = 198.dp,
-            count = 6,
-        )
+        SkeletonRowSection(cardWidth = 248.dp, cardHeight = 140.dp, count = 4)
+        SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp, count = 6)
+        SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp, count = 6)
     }
 }
 
@@ -121,32 +101,32 @@ fun SkeletonRowSection(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ShimmerBox(
             modifier = Modifier
                 .padding(horizontal = 18.dp)
-                .width(160.dp)
-                .height(18.dp),
-            shape = RoundedCornerShape(8.dp),
+                .width(140.dp)
+                .height(16.dp),
+            shape = RoundedCornerShape(4.dp),
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(count) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ShimmerBox(
                         modifier = Modifier
                             .width(cardWidth)
                             .height(cardHeight),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(8.dp),
                     )
                     ShimmerBox(
                         modifier = Modifier
-                            .width(cardWidth * 0.72f)
-                            .height(12.dp),
-                        shape = RoundedCornerShape(6.dp),
+                            .width(cardWidth * 0.68f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(4.dp),
                     )
                 }
             }
@@ -180,13 +160,13 @@ fun PosterGridSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.67f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(8.dp),
                         )
                         ShimmerBox(
                             modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .height(11.dp),
-                            shape = RoundedCornerShape(5.dp),
+                                .fillMaxWidth(0.72f)
+                                .height(10.dp),
+                            shape = RoundedCornerShape(4.dp),
                         )
                     }
                 }
@@ -201,31 +181,31 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ShimmerBox(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(270.dp),
-            shape = RoundedCornerShape(24.dp),
+                .height(260.dp),
+            shape = RoundedCornerShape(10.dp),
         )
         ShimmerBox(
             modifier = Modifier
-                .width(220.dp)
-                .height(28.dp),
-            shape = RoundedCornerShape(10.dp),
+                .width(200.dp)
+                .height(24.dp),
+            shape = RoundedCornerShape(6.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ShimmerBox(modifier = Modifier.width(120.dp).height(44.dp), shape = RoundedCornerShape(14.dp))
-            ShimmerBox(modifier = Modifier.width(120.dp).height(44.dp), shape = RoundedCornerShape(14.dp))
+            ShimmerBox(modifier = Modifier.width(120.dp).height(40.dp), shape = RoundedCornerShape(10.dp))
+            ShimmerBox(modifier = Modifier.width(40.dp).height(40.dp), shape = RoundedCornerShape(10.dp))
         }
         Spacer(modifier = Modifier.height(4.dp))
         repeat(3) {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth(if (it == 2) 0.65f else 1f)
-                    .height(14.dp),
-                shape = RoundedCornerShape(6.dp),
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
             )
         }
     }

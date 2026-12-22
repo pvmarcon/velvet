@@ -7,6 +7,7 @@ import com.velvet.app.data.local.VelvetDatabase
 import com.velvet.app.data.repository.DownloadRepository
 import com.velvet.app.data.repository.JellyfinRepository
 import com.velvet.app.data.repository.JellyseerrRepository
+import com.velvet.app.data.update.AppUpdateManager
 import kotlinx.serialization.json.Json
 
 class VelvetContainer(context: Context) {
@@ -23,7 +24,7 @@ class VelvetContainer(context: Context) {
         context,
         VelvetDatabase::class.java,
         "velvet_database.db",
-    ).fallbackToDestructiveMigration().build()
+    ).build()
 
     val jellyfinRepository: JellyfinRepository = JellyfinRepository(
         prefs = preferencesStore,
@@ -41,4 +42,6 @@ class VelvetContainer(context: Context) {
         downloadDao = database.downloadDao(),
         prefs = preferencesStore,
     )
+
+    val appUpdateManager: AppUpdateManager = AppUpdateManager(json = json)
 }

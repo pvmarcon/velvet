@@ -166,7 +166,7 @@ fun AuthScreen(
         }
     }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.36f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.08f) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -176,11 +176,11 @@ fun AuthScreen(
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                modifier = Modifier.widthIn(max = 460.dp),
+                modifier = Modifier.widthIn(max = 440.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                VelvetWordmark(emblemSize = 44.dp, fontSize = 26.sp, animatedGlow = true)
+                VelvetWordmark(emblemSize = 36.dp, fontSize = 24.sp, animatedGlow = false)
 
                 Text(
                     text = when (step) {
@@ -188,16 +188,16 @@ fun AuthScreen(
                         AuthStep.LOGIN -> "Entrar em $serverName"
                         AuthStep.QUICK_CONNECT -> "Quick Connect"
                     },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                 )
 
                 GlassPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(14.dp),
                     strong = true,
-                    contentPadding = PaddingValues(22.dp),
+                    contentPadding = PaddingValues(20.dp),
                 ) {
                     AnimatedContent(
                         targetState = step,
@@ -344,15 +344,15 @@ fun AuthScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(palette.accent.copy(alpha = 0.16f))
-                                            .border(1.5.dp, palette.accent, RoundedCornerShape(18.dp))
-                                            .padding(horizontal = 28.dp, vertical = 16.dp),
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF121216))
+                                            .border(0.75.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 24.dp, vertical = 14.dp),
                                     ) {
                                         Text(
                                             text = quickConnectCode.chunked(3).joinToString(" "),
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 30.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 6.sp,
                                             color = palette.textPrimary,
                                         )
@@ -362,14 +362,14 @@ fun AuthScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(16.dp),
                                             strokeWidth = 2.dp,
                                             color = palette.accentSoft,
                                         )
                                         Text(
                                             text = "Aguardando aprovação...",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = palette.accentSoft,
+                                            color = palette.textSecondary,
                                         )
                                     }
                                     VelvetGlassButton(
@@ -411,12 +411,12 @@ private fun SavedAccountsSection(
     val palette = VelvetColors.current
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Contas salvas",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary,
+            text = "CONTAS SALVAS",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
         )
         accounts.forEach { account ->
             GlassPanel(
@@ -424,8 +424,8 @@ private fun SavedAccountsSection(
                     .fillMaxWidth()
                     .focusable()
                     .clickable { onSelect(account) },
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

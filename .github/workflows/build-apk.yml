@@ -107,13 +107,14 @@ jobs:
           Build automático do **Velvet** (\`${{ steps.version.outputs.name }}\`) gerado a partir do commit \`${GITHUB_SHA::7}\`.
 
           ### Destaques
+          - Assinatura persistente: instale novas versões por cima da anterior mantendo login, temas e downloads
           - Compatível com **Android Mobile (8.0+)** e **Android TV (Leanback / D-pad)**
-          - All-Black OLED + Glassmorphism com 5 temas alternáveis
-          - Compatível com Jellyfin 10.9 / 10.10 / 10.11+ (inclui Quick Connect)
-          - Integração nativa com **Jellyseerr** e **Downloads Offline**
+          - Interface minimalista All-Black OLED inspirada em Linear e Apple, com 5 temas alternáveis
+          - Áudio automático inteligente no player Media3 (Direct Play + fallback automático para AAC via HLS)
+          - Integração nativa com **Jellyseerr**, **Downloads Offline** e verificador de atualizações no app
 
           ### Instalação
-          Baixe \`velvet-${{ steps.version.outputs.name }}-release.apk\` abaixo e instale no seu celular ou Android TV.
+          Baixe \`velvet-${{ steps.version.outputs.name }}-release.apk\` abaixo e instale diretamente (ou use o botão **Atualizar** dentro do próprio Velvet).
           EOF
 
           gh release create "$TAG" \

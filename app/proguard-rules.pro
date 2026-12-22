@@ -9,11 +9,11 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep,includedescriptorclasses class com.velvet.app.data.remote.**$$serializer { *; }
--keepclassmembers class com.velvet.app.data.remote.** {
+-keep,includedescriptorclasses class com.velvet.app.data.**$$serializer { *; }
+-keepclassmembers class com.velvet.app.data.** {
     *** Companion;
 }
--keepclasseswithmembers class com.velvet.app.data.remote.** {
+-keepclasseswithmembers class com.velvet.app.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

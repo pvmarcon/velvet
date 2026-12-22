@@ -128,7 +128,7 @@ fun DetailScreen(
         }
     }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.25f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.05f) {
         if (isLoading && item == null) {
             Column(modifier = Modifier.statusBarsPadding()) {
                 DetailSkeleton()
@@ -213,10 +213,10 @@ fun DetailScreen(
                                         contentDescription = media.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .width(if (isWideLayout) 132.dp else 104.dp)
+                                            .width(if (isWideLayout) 128.dp else 100.dp)
                                             .aspectRatio(0.67f)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .border(1.dp, palette.glassBorder, RoundedCornerShape(16.dp)),
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp)),
                                     )
                                 }
 
@@ -310,8 +310,8 @@ fun DetailScreen(
                                 when (dlStatus) {
                                     DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
                                         GlassPanel(
-                                            shape = RoundedCornerShape(16.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -604,8 +604,8 @@ private fun EpisodeRowCard(
             .padding(horizontal = 18.dp)
             .focusable()
             .clickable(onClick = onPlay),
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -614,10 +614,10 @@ private fun EpisodeRowCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(124.dp)
+                    .width(120.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF14141A)),
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF121216)),
             ) {
                 val thumb = JellyfinUrlBuilder.posterImage(serverUrl, episode, 400)
                 if (thumb != null) {

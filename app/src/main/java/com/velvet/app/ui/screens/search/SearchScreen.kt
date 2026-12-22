@@ -73,7 +73,7 @@ fun SearchScreen(
         isSearching = false
     }
 
-    AmbientOledBackdrop(topGlowIntensity = 0.22f) {
+    AmbientOledBackdrop(topGlowIntensity = 0.06f) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,9 +110,9 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSearchInJellyseerr(query.trim()) },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(10.dp),
                     strong = true,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

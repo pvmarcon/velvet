@@ -9,6 +9,7 @@ import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaDetail
 import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaItem
 import com.velvet.app.data.remote.jellyseerr.JellyseerrRequestRecord
 import com.velvet.app.data.remote.jellyseerr.JellyseerrUser
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -169,14 +170,29 @@ class JellyseerrRepository(
         prefs.clearJellyseerr()
     }
 
-    suspend fun loadDiscover(): Result<JellyseerrDiscoverData> = runCatching {
+    suspend fun loadDiscover(): Result<JellyseerrDiscoverData> = try {
         val api = activeApi()
-        JellyseerrDiscoverData(
-            trending = runCatching { api.getTrending().results }.getOrDefault(emptyList()),
-            popularMovies = runCatching { api.getPopularMovies().results }.getOrDefault(emptyList()),
-            popularTv = runCatching { api.getPopularTv().results }.getOrDefault(emptyList()),
-            upcomingMovies = runCatching { api.getUpcomingMovies().results }.getOrDefault(emptyList()),
-        ).also { _cachedDiscover.value = it }
+        val data = JellyseerrDiscoverData(
+            trending = runCatching { api.getTrending().results }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList()),
+            popularMovies = runCatching { api.getPopularMovies().results }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList()),
+            popularTv = runCatching { api.getPopularTv().results }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList()),
+            upcomingMovies = runCatching { api.getUpcomingMovies().results }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList()),
+        )
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        _cachedDiscover.value = data
+        Result.success(data)
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     suspend fun search(query: String): Result<List<JellyseerrMediaItem>> = runCatching {

@@ -61,6 +61,8 @@ import com.velvet.app.ui.components.VelvetPosterCard
 import com.velvet.app.ui.components.VelvetPrimaryButton
 import com.velvet.app.ui.components.VelvetWordmark
 import com.velvet.app.ui.theme.VelvetColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,26 +83,33 @@ fun HomeScreen(
     var isLoading by remember { mutableStateOf(feed == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var heroIndex by remember { mutableIntStateOf(0) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
 
-    fun load() {
-        scope.launch {
+    fun load(force: Boolean = false) {
+        if (!force && loadJob?.isActive == true) return
+        loadJob?.cancel()
+        loadJob = scope.launch {
             isLoading = true
             errorMessage = null
-            jellyfinRepository.loadHomeFeed()
-                .onSuccess {
-                    heroIndex = 0
-                }
-                .onFailure {
-                    errorMessage = it.message ?: "Erro ao carregar catálogo"
-                }
-            isLoading = false
+            try {
+                jellyfinRepository.loadHomeFeed()
+                    .onSuccess {
+                        heroIndex = 0
+                    }
+                    .onFailure { err ->
+                        if (err is CancellationException) throw err
+                        errorMessage = err.message ?: "Erro ao carregar catálogo"
+                    }
+            } finally {
+                isLoading = false
+            }
         }
     }
 
-    LaunchedEffect(serverUrl) {
-        if (serverUrl.isNotBlank() && jellyfinRepository.cachedHomeFeed.value == null) {
+    LaunchedEffect(serverUrl, feed == null) {
+        if (serverUrl.isNotBlank() && feed == null && errorMessage == null) {
             load()
-        } else if (jellyfinRepository.cachedHomeFeed.value != null) {
+        } else if (feed != null) {
             isLoading = false
         }
     }
@@ -125,42 +134,8 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = if (isWideLayout) 36.dp else 96.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            if (isLoading && feed == null) {
-                item(key = "skeleton") {
-                    HomeSkeleton(isWide = isWideLayout)
-                }
-            } else if (errorMessage != null && feed == null) {
-                item(key = "error") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 24.dp),
-                    ) {
-                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    text = "Sem conexão com o Jellyfin",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.textPrimary,
-                                )
-                                Text(
-                                    text = errorMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary,
-                                )
-                                VelvetPrimaryButton(
-                                    text = "Tentar novamente",
-                                    icon = Icons.Rounded.Refresh,
-                                    onClick = { load() },
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                val data = feed!!
-
+            val data = feed
+            if (data != null) {
                 // Full-bleed Apple TV style edge-to-edge Hero Showcase
                 if (data.heroItems.isNotEmpty()) {
                     item(key = "hero") {
@@ -170,7 +145,7 @@ fun HomeScreen(
                             serverUrl = serverUrl,
                             isWide = isWideLayout,
                             onSelectIndex = { heroIndex = it },
-                            onRefresh = { load() },
+                            onRefresh = { load(force = true) },
                             onPlay = { item ->
                                 if (item.type == "Series") onOpenDetail(item.id) else onPlayItem(item.id)
                             },
@@ -247,6 +222,39 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            } else if (errorMessage != null) {
+                item(key = "error") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 24.dp),
+                    ) {
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "Sem conexão com o Jellyfin",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary,
+                                )
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                )
+                                VelvetPrimaryButton(
+                                    text = "Tentar novamente",
+                                    icon = Icons.Rounded.Refresh,
+                                    onClick = { load(force = true) },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(key = "skeleton") {
+                    HomeSkeleton(isWide = isWideLayout)
                 }
             }
         }

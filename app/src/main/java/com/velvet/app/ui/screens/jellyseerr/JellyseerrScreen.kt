@@ -156,17 +156,23 @@ fun JellyseerrScreen(
         scope.launch {
             isLoading = true
             errorMessage = null
-            jellyseerrRepository.loadDiscover()
-                .onFailure { errorMessage = it.message ?: "Erro ao conectar ao Jellyseerr" }
-            jellyseerrRepository.getRequests()
-            isLoading = false
+            try {
+                jellyseerrRepository.loadDiscover()
+                    .onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
+                        errorMessage = err.message ?: "Erro ao conectar ao Jellyseerr"
+                    }
+                jellyseerrRepository.getRequests()
+            } finally {
+                isLoading = false
+            }
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (jellyseerrRepository.cachedDiscover.value == null) {
+    LaunchedEffect(discover == null) {
+        if (discover == null && errorMessage == null) {
             loadAll()
-        } else {
+        } else if (discover != null) {
             isLoading = false
         }
     }
@@ -350,27 +356,8 @@ fun JellyseerrScreen(
                                 }
                             }
                         }
-                    } else if (isLoading && discover == null) {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
-                            contentPadding = PaddingValues(bottom = 110.dp),
-                        ) {
-                            item { SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp) }
-                            item { SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp) }
-                        }
-                    } else if (errorMessage != null && discover == null) {
-                        GlassPanel(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(errorMessage!!, color = palette.badgeError, style = MaterialTheme.typography.bodyMedium)
-                                VelvetPrimaryButton(text = "Tentar novamente", onClick = { loadAll() })
-                            }
-                        }
-                    } else {
-                        val d = discover!!
+                    } else if (discover != null) {
+                        val d = discover ?: return@Column
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = if (isWideLayout) 36.dp else 112.dp),
@@ -396,6 +383,25 @@ fun JellyseerrScreen(
                                     JellyseerrShelf("Em Breve nos Cinemas", d.upcomingMovies, isWideLayout, ::openRequestModal)
                                 }
                             }
+                        }
+                    } else if (errorMessage != null) {
+                        GlassPanel(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(errorMessage.orEmpty(), color = palette.badgeError, style = MaterialTheme.typography.bodyMedium)
+                                VelvetPrimaryButton(text = "Tentar novamente", onClick = { loadAll() })
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(bottom = 110.dp),
+                        ) {
+                            item { SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp) }
+                            item { SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp) }
                         }
                     }
                 } else {

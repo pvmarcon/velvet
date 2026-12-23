@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -282,18 +283,23 @@ class JellyfinRepository(
         prefs.clearAuth()
     }
 
-    suspend fun loadHomeFeed(): Result<HomeFeedData> = runCatching {
+    suspend fun loadHomeFeed(): Result<HomeFeedData> = try {
         val (session, api) = activeSessionAndApi()
         val views = api.getUserViews(session.userId).items.filter {
             it.collectionType !in listOf("livetv", "music", "books", "playlists") || it.collectionType == null
         }
-        val resume = runCatching { api.getResumeItems(session.userId).items }.getOrDefault(emptyList())
-        val nextUp = runCatching { api.getNextUp(session.userId).items }.getOrDefault(emptyList())
+        val resume = runCatching { api.getResumeItems(session.userId).items }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
+        val nextUp = runCatching { api.getNextUp(session.userId).items }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
 
         val shelves = views.mapNotNull { lib ->
             val latest = runCatching {
                 api.getLatestItems(userId = session.userId, parentId = lib.id, limit = 16)
-            }.getOrDefault(emptyList())
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList())
             if (latest.isEmpty()) null
             else HomeShelf(
                 libraryId = lib.id,
@@ -308,13 +314,20 @@ class JellyfinRepository(
             addAll(resume)
         }.distinctBy { it.id }.take(6)
 
-        HomeFeedData(
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val feed = HomeFeedData(
             heroItems = heroCandidates,
             continueWatching = resume,
             nextUp = nextUp,
             libraries = views,
             shelves = shelves,
-        ).also { _cachedHomeFeed.value = it }
+        )
+        _cachedHomeFeed.value = feed
+        Result.success(feed)
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     suspend fun getLibraries(): Result<List<BaseItemDto>> = runCatching {

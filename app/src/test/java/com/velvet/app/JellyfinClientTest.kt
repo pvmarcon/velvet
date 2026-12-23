@@ -157,4 +157,44 @@ class JellyfinClientTest {
         assertTrue(com.velvet.app.ui.screens.downloads.formatBytes(524_288_000L).contains("MB"))
         assertTrue(com.velvet.app.ui.screens.downloads.formatBytes(2_147_483_648L).contains("GB"))
     }
+
+    @Test
+    fun `hls url omits BreakOnNonKeyFrames, DirectPlayProfile advertises mkv ac3 eac3, and ActiveEncodings DELETE works`() = runTest {
+        val hls = JellyfinUrlBuilder.hlsTranscodeUrl(
+            serverUrl = "https://jf.example.com",
+            itemId = "m1",
+            mediaSourceId = "ms1",
+            accessToken = "tok",
+            deviceId = "dev-9",
+            playSessionId = "ps-42",
+            maxBitrateBps = 20_000_000L,
+        )
+        assertTrue(!hls.contains("BreakOnNonKeyFrames", ignoreCase = true))
+
+        val profile = com.velvet.app.data.remote.jellyfin.DeviceProfileDto.defaultAndroid()
+        val dp = profile.directPlayProfiles.first()
+        assertTrue(dp.container.contains("mkv"))
+        assertTrue(dp.audioCodec!!.contains("ac3"))
+        assertTrue(dp.audioCodec!!.contains("eac3"))
+        assertTrue(dp.audioCodec!!.contains("dts"))
+
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.start()
+        try {
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .client(OkHttpClient())
+                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+                .build()
+                .create(JellyfinApi::class.java)
+
+            api.stopActiveEncodings(deviceId = "dev-9", playSessionId = "ps-42")
+            val recorded = server.takeRequest()
+            assertEquals("DELETE", recorded.method)
+            assertEquals("/Videos/ActiveEncodings?deviceId=dev-9&playSessionId=ps-42", recorded.path)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

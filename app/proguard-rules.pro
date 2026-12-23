@@ -23,3 +23,7 @@
 -keepclasseswithmembers class * {
     @retrofit2.http.* <methods>;
 }
+
+# Keep Media3 FFmpeg extension renderer loaded via reflection by DefaultRenderersFactory
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class org.jellyfin.media3.** { *; }

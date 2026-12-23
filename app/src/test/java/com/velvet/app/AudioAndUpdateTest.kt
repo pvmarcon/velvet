@@ -16,19 +16,25 @@ import org.junit.Test
 class AudioAndUpdateTest {
 
     @Test
-    fun `audio capability helper forces transcode for unsupported AC3 EAC3 DTS TrueHD codecs`() {
+    fun `audio capability helper enables AC3 EAC3 DTS TrueHD direct play with bundled FFmpeg and falls back without it`() {
         val phoneDecoders = setOf("audio/mp4a-latm", "audio/mpeg", "audio/opus", "audio/flac")
 
-        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("aac", 2, phoneDecoders))
-        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("opus", 2, phoneDecoders))
-        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("ac3", 6, phoneDecoders))
-        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("eac3", 6, phoneDecoders))
-        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("dts", 6, phoneDecoders))
-        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("truehd", 8, phoneDecoders))
+        // With bundled Jellyfin Media3 FFmpeg decoder: Direct Play works locally (0 server FFmpeg!)
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("aac", 2, phoneDecoders, hasBundledFfmpeg = true))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("ac3", 6, phoneDecoders, hasBundledFfmpeg = true))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("eac3", 6, phoneDecoders, hasBundledFfmpeg = true))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("dts", 6, phoneDecoders, hasBundledFfmpeg = true))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("truehd", 8, phoneDecoders, hasBundledFfmpeg = true))
+
+        // Without FFmpeg decoder: safely falls back to server audio transcode on phones lacking Dolby/DTS
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("ac3", 6, phoneDecoders, hasBundledFfmpeg = false))
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("eac3", 6, phoneDecoders, hasBundledFfmpeg = false))
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("dts", 6, phoneDecoders, hasBundledFfmpeg = false))
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("truehd", 8, phoneDecoders, hasBundledFfmpeg = false))
 
         val tvDecodersWithDolby = phoneDecoders + setOf("audio/ac3", "audio/eac3", "audio/vnd.dts")
-        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("ac3", 6, tvDecodersWithDolby))
-        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("dts", 6, tvDecodersWithDolby))
+        assertTrue(AudioCapabilityHelper.isCodecDirectlyDecodable("ac3", 6, tvDecodersWithDolby, hasBundledFfmpeg = false))
+        assertFalse(AudioCapabilityHelper.isCodecDirectlyDecodable("dts", 6, tvDecodersWithDolby, hasBundledFfmpeg = false))
     }
 
     @Test
@@ -44,7 +50,8 @@ class AudioAndUpdateTest {
         )
         assertEquals(2, AudioCapabilityHelper.resolveAudioStream(source, null)?.index)
         assertEquals(1, AudioCapabilityHelper.resolveAudioStream(source, 1)?.index)
-        assertFalse(AudioCapabilityHelper.canDirectPlayAudio(source, null, setOf("audio/mp4a-latm")))
+        assertTrue(AudioCapabilityHelper.canDirectPlayAudio(source, null, setOf("audio/mp4a-latm"), hasBundledFfmpeg = true))
+        assertFalse(AudioCapabilityHelper.canDirectPlayAudio(source, null, setOf("audio/mp4a-latm"), hasBundledFfmpeg = false))
     }
 
     @Test

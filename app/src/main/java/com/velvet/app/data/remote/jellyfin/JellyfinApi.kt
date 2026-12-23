@@ -120,6 +120,12 @@ interface JellyfinApi {
     @POST("Sessions/Playing/Stopped")
     suspend fun reportPlaybackStopped(@Body body: PlaybackStopInfo)
 
+    @DELETE("Videos/ActiveEncodings")
+    suspend fun stopActiveEncodings(
+        @Query("deviceId") deviceId: String,
+        @Query("playSessionId") playSessionId: String,
+    )
+
     @POST("Users/{userId}/PlayedItems/{itemId}")
     suspend fun markPlayed(
         @Path("userId") userId: String,

@@ -91,6 +91,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -102,7 +103,6 @@ import com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder
 import com.velvet.app.data.remote.jellyfin.MediaSourceInfo
 import com.velvet.app.data.remote.jellyfin.MediaStream
 import com.velvet.app.data.remote.jellyfin.PlaybackStartInfo
-import com.velvet.app.data.remote.jellyfin.PlaybackStopInfo
 import com.velvet.app.data.repository.DownloadRepository
 import com.velvet.app.data.repository.JellyfinRepository
 import com.velvet.app.ui.components.GlassPanel
@@ -112,8 +112,19 @@ import com.velvet.app.ui.components.VelvetPrimaryButton
 import com.velvet.app.ui.theme.VelvetColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.math.abs
+
+private class ActivePlaybackTracker {
+    var itemId: String? = null
+    var mediaSourceId: String? = null
+    var playSessionId: String? = null
+    var playMethod: String = "DirectPlay"
+    var isOffline: Boolean = false
+    var isStarted: Boolean = false
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -158,11 +169,15 @@ fun PlayerScreen(
     var gestureHudLabel by remember { mutableStateOf<String?>(null) }
     var isHoldBoosting by remember { mutableStateOf(false) }
 
+    val sessionTracker = remember { ActivePlaybackTracker() }
+    val streamMutex = remember { Mutex() }
+    var appliedInitialDirectAudio by remember { mutableStateOf(false) }
+
     BackHandler(enabled = showTracksSheet) {
         showTracksSheet = false
     }
 
-    val exoPlayer = remember(settings.bufferForwardSec, settings.bufferBackSec) {
+    val exoPlayer = remember {
         val minBufMs = (settings.bufferForwardSec.coerceIn(5, 60) * 1000)
         val maxBufMs = (minBufMs * 2).coerceAtLeast(30_000)
         val backBufMs = (settings.bufferBackSec.coerceIn(5, 60) * 1000)
@@ -177,7 +192,11 @@ fun PlayerScreen(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
-        ExoPlayer.Builder(context)
+        // Enable bundled Jellyfin Media3 FFmpeg audio extension renderer (AC3/EAC3/DTS/TrueHD/FLAC/Opus Direct Play!)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+
+        ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
@@ -206,22 +225,31 @@ fun PlayerScreen(
         }
     }
 
+    // Non-cancellable server cleanup on player exit (always kills active FFmpeg processes!)
     DisposableEffect(exoPlayer) {
         onDispose {
             val finalTicks = exoPlayer.currentPosition.coerceAtLeast(0L) * 10_000L
-            if (!isOffline) {
-                scope.launch {
-                    jellyfinRepository.reportPlaybackStopped(
-                        PlaybackStopInfo(
-                            itemId = currentItemId,
-                            mediaSourceId = mediaSource?.id,
-                            playSessionId = playSessionId,
-                            positionTicks = finalTicks,
-                        ),
-                    )
-                }
-            }
+            val activeItem = sessionTracker.itemId
+            val activeSource = sessionTracker.mediaSourceId
+            val activeSession = sessionTracker.playSessionId
+            val wasOffline = sessionTracker.isOffline
+            val wasStarted = sessionTracker.isStarted
+
+            sessionTracker.isStarted = false
+            sessionTracker.playSessionId = null
+
+            exoPlayer.stop()
             exoPlayer.release()
+
+            if (wasStarted && !wasOffline && !activeItem.isNullOrBlank()) {
+                jellyfinRepository.endPlaybackSessionAsync(
+                    itemId = activeItem,
+                    mediaSourceId = activeSource,
+                    playSessionId = activeSession,
+                    positionTicks = finalTicks,
+                    stopTranscoding = true,
+                )
+            }
         }
     }
 
@@ -231,14 +259,46 @@ fun PlayerScreen(
         }
     }
 
+    /**
+     * Stops ExoPlayer and cleanly terminates any active Jellyfin playback + FFmpeg transcoding session
+     * via POST /Sessions/Playing/Stopped and DELETE /Videos/ActiveEncodings BEFORE opening a new stream.
+     */
+    suspend fun teardownActiveSession(currentPosMs: Long) {
+        val activeItem = sessionTracker.itemId
+        val activeSource = sessionTracker.mediaSourceId
+        val activeSession = sessionTracker.playSessionId
+        val wasOffline = sessionTracker.isOffline
+        val wasStarted = sessionTracker.isStarted
+
+        sessionTracker.isStarted = false
+        sessionTracker.playSessionId = null
+        exoPlayer.stop()
+
+        if (wasStarted && !wasOffline && !activeItem.isNullOrBlank()) {
+            jellyfinRepository.endPlaybackSession(
+                itemId = activeItem,
+                mediaSourceId = activeSource,
+                playSessionId = activeSession,
+                positionTicks = currentPosMs.coerceAtLeast(0L) * 10_000L,
+                stopTranscoding = true,
+            )
+        }
+    }
+
     suspend fun startStream(
         forceHls: Boolean,
         audioIdx: Int? = selectedAudioIndex,
         subIdx: Int? = selectedSubIndex,
         overrideStartMs: Long? = null,
-    ) {
+    ) = streamMutex.withLock {
+        val resumeSnapshotMs = overrideStartMs ?: exoPlayer.currentPosition.coerceAtLeast(positionMs)
+
+        // Always close the previous server session & FFmpeg process first (zero leaks, zero "Existing tracker found!")
+        teardownActiveSession(resumeSnapshotMs)
+
         errorText = null
         isBuffering = true
+        appliedInitialDirectAudio = false
         val session = preferencesStore.currentSession()
         playbackSpeed = session.defaultPlaybackSpeed
         exoPlayer.setPlaybackSpeed(playbackSpeed)
@@ -246,14 +306,23 @@ fun PlayerScreen(
         val offline = downloadRepository.getCompletedDownload(currentItemId)
         if (offline != null && !forceHls) {
             isOffline = true
+            isHlsFallback = false
             title = offline.title
             subtitle = offline.subtitle
             playModeLabel = "OFFLINE"
+            sessionTracker.apply {
+                this.itemId = currentItemId
+                this.mediaSourceId = null
+                this.playSessionId = null
+                this.playMethod = "DirectPlay"
+                this.isOffline = true
+                this.isStarted = true
+            }
             val mediaItem = MediaItem.fromUri(Uri.fromFile(File(offline.localFilePath)))
             exoPlayer.setMediaItem(mediaItem, overrideStartMs ?: 0L)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
-            return
+            return@withLock
         }
 
         isOffline = false
@@ -271,7 +340,7 @@ fun PlayerScreen(
         if (overrideStartMs == null && !forceHls && positionMs == 0L && session.askResumeOrRestart && savedResumeMs > 15_000L) {
             pendingResumeMs = savedResumeMs
             isBuffering = false
-            return
+            return@withLock
         }
 
         val effectiveStartMs = overrideStartMs ?: if (positionMs > 0L) positionMs else savedResumeMs
@@ -279,7 +348,7 @@ fun PlayerScreen(
             .getOrElse {
                 errorText = it.message ?: "Erro ao obter stream do Jellyfin"
                 isBuffering = false
-                return
+                return@withLock
             }
 
         val source = pbInfo.mediaSources.firstOrNull()
@@ -312,11 +381,14 @@ fun PlayerScreen(
             requestedAudioIndex = effectiveAudioIdx,
             preferredLanguage = session.preferredAudioLang,
             forceStereo = session.forceStereoAudio,
+            hasBundledFfmpeg = true,
         )
         val useDirect = !forceHls &&
             session.preferDirectPlay &&
             (source?.supportsDirectPlay != false) &&
             audioDirectlySupported
+
+        val resolvedPlayMethod = if (useDirect) "DirectPlay" else "Transcode"
 
         val streamUrl = if (useDirect) {
             isHlsFallback = false
@@ -373,6 +445,7 @@ fun PlayerScreen(
 
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, effectiveSubIdx == -1)
             .build()
         exoPlayer.volume = 1f
@@ -380,20 +453,29 @@ fun PlayerScreen(
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
 
+        sessionTracker.apply {
+            this.itemId = currentItemId
+            this.mediaSourceId = source?.id
+            this.playSessionId = pbInfo.playSessionId
+            this.playMethod = resolvedPlayMethod
+            this.isOffline = false
+            this.isStarted = true
+        }
+
         jellyfinRepository.reportPlaybackStart(
             PlaybackStartInfo(
                 itemId = currentItemId,
                 mediaSourceId = source?.id,
                 playSessionId = pbInfo.playSessionId,
                 positionTicks = effectiveStartMs * 10_000L,
-                playMethod = if (useDirect) "DirectStream" else "Transcode",
+                playMethod = resolvedPlayMethod,
                 audioStreamIndex = effectiveAudioIdx,
                 subtitleStreamIndex = effectiveSubIdx?.takeIf { it >= 0 },
             ),
         )
     }
 
-    // Auto-fallback for silent audio tracks + Auto-play next episode on STATE_ENDED
+    // Apply preferred audio track in Direct Play + silent-audio safety fallback + auto-play next episode
     DisposableEffect(exoPlayer, settings.autoPlayNextEpisode) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -409,13 +491,13 @@ fun PlayerScreen(
                             val idx = eps.indexOfFirst { it.id == detail.id }
                             val nextEp = if (idx >= 0 && idx + 1 < eps.size) eps[idx + 1] else null
                             if (nextEp != null) {
-                                currentItemId = nextEp.id
                                 positionMs = 0L
                                 selectedAudioIndex = null
                                 selectedSubIndex = null
                                 hasTriggeredAudioFallback = false
                                 onPlayNextEpisode(nextEp.id)
-                                startStream(forceHls = false, overrideStartMs = 0L)
+                                // Updating currentItemId triggers LaunchedEffect(currentItemId) once (no duplicate startStream!)
+                                currentItemId = nextEp.id
                             }
                         }
                     }
@@ -427,10 +509,20 @@ fun PlayerScreen(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                if (isOffline || isHlsFallback || hasTriggeredAudioFallback) return
+                if (isOffline || isHlsFallback) return
                 val sourceAudioStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Audio" }
                 if (sourceAudioStreams.isEmpty()) return
 
+                // Select user's preferred audio stream locally inside Direct Play without spawning server FFmpeg
+                if (!appliedInitialDirectAudio && selectedAudioIndex != null) {
+                    val desired = sourceAudioStreams.firstOrNull { it.index == selectedAudioIndex }
+                    if (desired != null) {
+                        appliedInitialDirectAudio = true
+                        selectExoAudioTrack(exoPlayer, desired, sourceAudioStreams)
+                    }
+                }
+
+                if (hasTriggeredAudioFallback) return
                 val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 val hasActivePlayableAudio = audioGroups.any { group ->
                     group.isSelected && (0 until group.length).any { idx ->
@@ -473,15 +565,20 @@ fun PlayerScreen(
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.coerceAtLeast(0L)
             tickCounter++
-            if (!isOffline && tickCounter % 10 == 0 && durationMs > 0L) {
+            if (sessionTracker.isStarted &&
+                !sessionTracker.isOffline &&
+                !sessionTracker.playSessionId.isNullOrBlank() &&
+                tickCounter % 10 == 0 &&
+                durationMs > 0L
+            ) {
                 jellyfinRepository.reportPlaybackProgress(
                     PlaybackStartInfo(
-                        itemId = currentItemId,
-                        mediaSourceId = mediaSource?.id,
-                        playSessionId = playSessionId,
+                        itemId = sessionTracker.itemId ?: currentItemId,
+                        mediaSourceId = sessionTracker.mediaSourceId,
+                        playSessionId = sessionTracker.playSessionId,
                         positionTicks = positionMs * 10_000L,
                         isPaused = !isPlaying,
-                        playMethod = if (isHlsFallback) "Transcode" else "DirectStream",
+                        playMethod = sessionTracker.playMethod,
                         audioStreamIndex = selectedAudioIndex,
                         subtitleStreamIndex = selectedSubIndex?.takeIf { it >= 0 },
                     ),
@@ -1042,9 +1139,10 @@ fun PlayerScreen(
                                                     stream.codec,
                                                     stream.channels,
                                                     forceStereo = settings.forceStereoAudio,
+                                                    hasBundledFfmpeg = true,
                                                 )
-                                            if (directOk && selectExoAudioTrack(exoPlayer, stream)) {
-                                                // Switched seamlessly inside ExoPlayer
+                                            if (directOk && selectExoAudioTrack(exoPlayer, stream, audioStreams)) {
+                                                // Switched instantaneously inside ExoPlayer (0 server FFmpeg!)
                                             } else {
                                                 startStream(forceHls = true, audioIdx = stream.index, subIdx = selectedSubIndex)
                                             }
@@ -1101,22 +1199,44 @@ fun PlayerScreen(
     }
 }
 
-private fun selectExoAudioTrack(exoPlayer: ExoPlayer, stream: MediaStream): Boolean {
-    val groups = exoPlayer.currentTracks.groups
-    for (group in groups) {
-        if (group.type == C.TRACK_TYPE_AUDIO) {
-            for (i in 0 until group.length) {
-                if (!group.isTrackSupported(i)) continue
-                val format = group.getTrackFormat(i)
-                if (format.label == stream.friendlyLabel ||
-                    (stream.language != null && format.language.equals(stream.language, ignoreCase = true))
-                ) {
-                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                        .buildUpon()
-                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
-                        .build()
-                    return true
-                }
+private fun selectExoAudioTrack(
+    exoPlayer: ExoPlayer,
+    stream: MediaStream,
+    allAudioStreams: List<MediaStream>,
+): Boolean {
+    val audioGroups = exoPlayer.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    if (audioGroups.isEmpty()) return false
+
+    // 1. Exact container ordinal match (most reliable for MKV/MP4 Direct Play)
+    val ordinal = allAudioStreams.indexOfFirst { it.index == stream.index }
+    if (ordinal in audioGroups.indices) {
+        val group = audioGroups[ordinal]
+        for (i in 0 until group.length) {
+            if (group.isTrackSupported(i)) {
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+                    .build()
+                return true
+            }
+        }
+    }
+
+    // 2. Fallback: match by label or ISO-639 language equivalence (por/pt, eng/en, etc.)
+    for (group in audioGroups) {
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val format = group.getTrackFormat(i)
+            val langMatch = stream.language != null && (
+                format.language.equals(stream.language, ignoreCase = true) ||
+                    AudioCapabilityHelper.matchesLanguage(format.language, stream.language)
+                )
+            if (format.label == stream.friendlyLabel || langMatch) {
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+                    .build()
+                return true
             }
         }
     }

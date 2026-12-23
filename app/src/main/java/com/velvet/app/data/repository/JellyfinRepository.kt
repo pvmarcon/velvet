@@ -16,7 +16,13 @@ import com.velvet.app.data.remote.jellyfin.PublicSystemInfo
 import com.velvet.app.data.remote.jellyfin.QuickConnectAuthRequest
 import com.velvet.app.data.remote.jellyfin.QuickConnectResult
 import com.velvet.app.data.remote.jellyfin.UserItemDataDto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -313,6 +319,8 @@ class JellyfinRepository(
         else api.markFavorite(session.userId, itemId)
     }
 
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     suspend fun reportPlaybackStart(info: PlaybackStartInfo) {
         runCatching {
             val (_, api) = activeSessionAndApi()
@@ -331,6 +339,61 @@ class JellyfinRepository(
         runCatching {
             val (_, api) = activeSessionAndApi()
             api.reportPlaybackStopped(info)
+        }
+    }
+
+    /**
+     * Cleanly ends an active Jellyfin playback session and stops any active server-side
+     * FFmpeg transcode process via POST /Sessions/Playing/Stopped + DELETE /Videos/ActiveEncodings.
+     */
+    suspend fun endPlaybackSession(
+        itemId: String,
+        mediaSourceId: String?,
+        playSessionId: String?,
+        positionTicks: Long,
+        stopTranscoding: Boolean = true,
+    ) = withContext(NonCancellable + Dispatchers.IO) {
+        runCatching {
+            val (session, api) = activeSessionAndApi()
+            runCatching {
+                api.reportPlaybackStopped(
+                    PlaybackStopInfo(
+                        itemId = itemId,
+                        mediaSourceId = mediaSourceId,
+                        playSessionId = playSessionId,
+                        positionTicks = positionTicks,
+                    ),
+                )
+            }
+            if (stopTranscoding && !playSessionId.isNullOrBlank()) {
+                runCatching {
+                    api.stopActiveEncodings(
+                        deviceId = session.deviceId,
+                        playSessionId = playSessionId,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Non-cancellable fire-and-forget teardown safe to call from Composable onDispose().
+     */
+    fun endPlaybackSessionAsync(
+        itemId: String,
+        mediaSourceId: String?,
+        playSessionId: String?,
+        positionTicks: Long,
+        stopTranscoding: Boolean = true,
+    ) {
+        cleanupScope.launch {
+            endPlaybackSession(
+                itemId = itemId,
+                mediaSourceId = mediaSourceId,
+                playSessionId = playSessionId,
+                positionTicks = positionTicks,
+                stopTranscoding = stopTranscoding,
+            )
         }
     }
 }

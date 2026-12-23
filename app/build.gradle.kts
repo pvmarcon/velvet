@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.common)
+    implementation(libs.jellyfin.media3.ffmpeg)
 
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)

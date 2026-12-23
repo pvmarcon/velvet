@@ -162,10 +162,10 @@ data class DeviceProfileDto(
         fun defaultAndroid(): DeviceProfileDto = DeviceProfileDto(
             directPlayProfiles = listOf(
                 DirectPlayProfile(
-                    container = "mp4,m4v,mkv,webm,mov,ts",
+                    container = "mkv,mp4,m4v,webm,mov,ts,mpegts",
                     type = "Video",
                     videoCodec = "h264,hevc,vp9,av1,mpeg4",
-                    audioCodec = "aac,mp3,opus,flac,vorbis",
+                    audioCodec = "aac,mp3,opus,flac,vorbis,ac3,eac3,dts,dca,truehd,mlp,alac,pcm",
                 ),
             ),
             transcodingProfiles = listOf(

@@ -11,6 +11,11 @@ object AudioCapabilityHelper {
         "aac", "mp3", "mp4a", "opus", "vorbis", "flac", "pcm", "pcm_s16le", "pcm_s24le",
     )
 
+    // Decoded locally in software via bundled org.jellyfin.media3:media3-ffmpeg-decoder
+    private val ffmpegExtensionCodecs = setOf(
+        "ac3", "eac3", "ec-3", "dts", "dca", "truehd", "mlp", "alac", "wmav2",
+    )
+
     fun codecToMimeType(codec: String?): String? {
         return when (codec?.lowercase()?.trim()) {
             "aac", "mp4a" -> "audio/mp4a-latm"
@@ -22,6 +27,7 @@ object AudioCapabilityHelper {
             "eac3", "ec-3" -> "audio/eac3"
             "dts", "dca" -> "audio/vnd.dts"
             "truehd", "mlp" -> "audio/true-hd"
+            "alac" -> "audio/alac"
             else -> null
         }
     }
@@ -98,13 +104,14 @@ object AudioCapabilityHelper {
         channels: Int? = null,
         deviceDecoderMimes: Set<String>? = null,
         forceStereo: Boolean = false,
+        hasBundledFfmpeg: Boolean = true,
     ): Boolean {
         val normalized = codec?.lowercase()?.trim().orEmpty()
         if (normalized.isEmpty()) return false
         if (forceStereo && (channels ?: 2) > 2) return false
-        if (normalized in universallySupportedCodecs) {
-            return true
-        }
+        if (normalized in universallySupportedCodecs) return true
+        if (hasBundledFfmpeg && normalized in ffmpegExtensionCodecs) return true
+
         val mime = codecToMimeType(normalized) ?: return false
         val available = deviceDecoderMimes ?: queryDeviceAudioDecoderMimes()
         if (mime !in available) return false
@@ -118,9 +125,10 @@ object AudioCapabilityHelper {
         deviceDecoderMimes: Set<String>? = null,
         preferredLanguage: String = "original",
         forceStereo: Boolean = false,
+        hasBundledFfmpeg: Boolean = true,
     ): Boolean {
         val stream = resolveAudioStream(source, requestedAudioIndex, preferredLanguage) ?: return true
-        return isCodecDirectlyDecodable(stream.codec, stream.channels, deviceDecoderMimes, forceStereo)
+        return isCodecDirectlyDecodable(stream.codec, stream.channels, deviceDecoderMimes, forceStereo, hasBundledFfmpeg)
     }
 
     private fun queryDeviceAudioDecoderMimes(): Set<String> {

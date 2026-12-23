@@ -142,7 +142,6 @@ object JellyfinUrlBuilder {
             add("TranscodingMaxAudioChannels=2")
             add("SegmentContainer=ts")
             add("MinSegments=1")
-            add("BreakOnNonKeyFrames=true")
             if (!playSessionId.isNullOrBlank()) add("PlaySessionId=$playSessionId")
             if (audioStreamIndex != null) add("AudioStreamIndex=$audioStreamIndex")
             if (subtitleStreamIndex != null) add("SubtitleStreamIndex=$subtitleStreamIndex")

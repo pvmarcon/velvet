@@ -76,8 +76,9 @@ fun HomeScreen(
     val session by jellyfinRepository.sessionFlow.collectAsState(initial = null)
     val serverUrl = session?.serverUrl.orEmpty()
 
-    var feed by remember { mutableStateOf<HomeFeedData?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
+    val cachedFeed by jellyfinRepository.cachedHomeFeed.collectAsState()
+    val feed = cachedFeed
+    var isLoading by remember { mutableStateOf(feed == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var heroIndex by remember { mutableIntStateOf(0) }
 
@@ -87,7 +88,6 @@ fun HomeScreen(
             errorMessage = null
             jellyfinRepository.loadHomeFeed()
                 .onSuccess {
-                    feed = it
                     heroIndex = 0
                 }
                 .onFailure {
@@ -98,7 +98,11 @@ fun HomeScreen(
     }
 
     LaunchedEffect(serverUrl) {
-        if (serverUrl.isNotBlank()) load()
+        if (serverUrl.isNotBlank() && jellyfinRepository.cachedHomeFeed.value == null) {
+            load()
+        } else if (jellyfinRepository.cachedHomeFeed.value != null) {
+            isLoading = false
+        }
     }
 
     val heroList = feed?.heroItems.orEmpty()

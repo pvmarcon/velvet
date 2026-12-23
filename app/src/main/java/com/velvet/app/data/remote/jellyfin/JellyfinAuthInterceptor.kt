@@ -149,6 +149,11 @@ object JellyfinUrlBuilder {
         return "$base/Videos/$itemId/main.m3u8?$params"
     }
 
+    fun isBitmapSubtitleCodec(codec: String?): Boolean {
+        val c = codec?.lowercase().orEmpty()
+        return c in setOf("pgssub", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub", "dvb_subtitle", "vobsub")
+    }
+
     fun subtitleUrl(
         serverUrl: String,
         itemId: String,
@@ -157,11 +162,8 @@ object JellyfinUrlBuilder {
         accessToken: String,
     ): String {
         val base = serverUrl.trimEnd('/')
-        if (!stream.deliveryUrl.isNullOrBlank()) {
-            val path = stream.deliveryUrl
-            val full = if (path.startsWith("http")) path else "$base$path"
-            return if (full.contains("api_key=")) full else "$full${if (full.contains("?")) "&" else "?"}api_key=$accessToken"
-        }
+        // Always request WebVTT (.vtt) from Jellyfin so Media3 WebvttParser decodes SRT/ASS/SSA/SubRip
+        // cleanly AND allows applying Cinema Yellow styling without embedded ASS overrides.
         return "$base/Videos/$itemId/$mediaSourceId/Subtitles/${stream.index}/0/Stream.vtt?api_key=$accessToken"
     }
 

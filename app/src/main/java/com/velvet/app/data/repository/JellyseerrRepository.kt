@@ -9,6 +9,9 @@ import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaDetail
 import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaItem
 import com.velvet.app.data.remote.jellyseerr.JellyseerrRequestRecord
 import com.velvet.app.data.remote.jellyseerr.JellyseerrUser
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -36,6 +39,17 @@ class JellyseerrRepository(
     private var cachedCookie: String = ""
     @Volatile
     private var cachedApi: JellyseerrApi? = null
+
+    private val _cachedDiscover = MutableStateFlow<JellyseerrDiscoverData?>(null)
+    val cachedDiscover: StateFlow<JellyseerrDiscoverData?> = _cachedDiscover.asStateFlow()
+
+    private val _cachedRequests = MutableStateFlow<List<JellyseerrRequestRecord>>(emptyList())
+    val cachedRequests: StateFlow<List<JellyseerrRequestRecord>> = _cachedRequests.asStateFlow()
+
+    fun clearCaches() {
+        _cachedDiscover.value = null
+        _cachedRequests.value = emptyList()
+    }
 
     private fun buildApi(baseUrl: String, apiKey: String, cookie: String): JellyseerrApi {
         val normalized = PreferencesStore.normalizeUrl(baseUrl)
@@ -89,6 +103,7 @@ class JellyseerrRepository(
         val api = buildApi(normalized, apiKey.trim(), "")
         val status = api.getStatus()
         val me = runCatching { api.getMe() }.getOrNull()
+        clearCaches()
         prefs.saveJellyseerrConfig(
             url = normalized,
             apiKey = apiKey.trim(),
@@ -112,6 +127,7 @@ class JellyseerrRepository(
         val cookieHeader = extractSessionCookie(response.headers().values("Set-Cookie"))
         val user = response.body() ?: error("Resposta vazia do Jellyseerr")
         cachedCookie = cookieHeader
+        clearCaches()
         prefs.saveJellyseerrConfig(
             url = normalized,
             cookie = cookieHeader,
@@ -135,6 +151,7 @@ class JellyseerrRepository(
         val cookieHeader = extractSessionCookie(response.headers().values("Set-Cookie"))
         val user = response.body() ?: error("Resposta vazia do Jellyseerr")
         cachedCookie = cookieHeader
+        clearCaches()
         prefs.saveJellyseerrConfig(
             url = normalized,
             cookie = cookieHeader,
@@ -148,6 +165,7 @@ class JellyseerrRepository(
         cachedApiKey = ""
         cachedCookie = ""
         cachedApi = null
+        clearCaches()
         prefs.clearJellyseerr()
     }
 
@@ -158,7 +176,7 @@ class JellyseerrRepository(
             popularMovies = runCatching { api.getPopularMovies().results }.getOrDefault(emptyList()),
             popularTv = runCatching { api.getPopularTv().results }.getOrDefault(emptyList()),
             upcomingMovies = runCatching { api.getUpcomingMovies().results }.getOrDefault(emptyList()),
-        )
+        ).also { _cachedDiscover.value = it }
     }
 
     suspend fun search(query: String): Result<List<JellyseerrMediaItem>> = runCatching {
@@ -189,7 +207,9 @@ class JellyseerrRepository(
     }
 
     suspend fun getRequests(): Result<List<JellyseerrRequestRecord>> = runCatching {
-        activeApi().getRequests(take = 40).results
+        activeApi().getRequests(take = 40).results.also {
+            _cachedRequests.value = it
+        }
     }
 
     companion object {

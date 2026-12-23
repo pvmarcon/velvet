@@ -49,31 +49,49 @@ fun LibraryScreen(
     val session by jellyfinRepository.sessionFlow.collectAsState(initial = null)
     val serverUrl = session?.serverUrl.orEmpty()
 
-    var libraries by remember { mutableStateOf<List<BaseItemDto>>(emptyList()) }
+    val libraries by jellyfinRepository.cachedLibraries.collectAsState()
     var selectedLibraryId by remember { mutableStateOf<String?>(null) }
     var selectedSort by remember { mutableStateOf(LibrarySort.RECENT) }
-    var items by remember { mutableStateOf<List<BaseItemDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var items by remember {
+        mutableStateOf(
+            jellyfinRepository.getCachedLibraryItems(
+                parentId = null,
+                includeItemTypes = "Movie,Series",
+                sortBy = LibrarySort.RECENT.sortBy,
+                sortOrder = LibrarySort.RECENT.order,
+            ).orEmpty(),
+        )
+    }
+    var isLoading by remember { mutableStateOf(items.isEmpty()) }
 
     LaunchedEffect(serverUrl) {
-        if (serverUrl.isNotBlank()) {
-            jellyfinRepository.getLibraries().onSuccess { libs ->
-                libraries = libs
-            }
+        if (serverUrl.isNotBlank() && jellyfinRepository.cachedLibraries.value.isEmpty()) {
+            jellyfinRepository.getLibraries()
         }
     }
 
     LaunchedEffect(serverUrl, selectedLibraryId, selectedSort) {
         if (serverUrl.isNotBlank()) {
-            isLoading = true
-            jellyfinRepository.getLibraryItems(
+            val cached = jellyfinRepository.getCachedLibraryItems(
                 parentId = selectedLibraryId,
                 includeItemTypes = "Movie,Series",
                 sortBy = selectedSort.sortBy,
                 sortOrder = selectedSort.order,
-                limit = 80,
-            ).onSuccess { items = it }
-            isLoading = false
+            )
+            if (cached != null) {
+                items = cached
+                isLoading = false
+            } else {
+                isLoading = true
+                jellyfinRepository.getLibraryItems(
+                    parentId = selectedLibraryId,
+                    includeItemTypes = "Movie,Series",
+                    sortBy = selectedSort.sortBy,
+                    sortOrder = selectedSort.order,
+                    limit = 80,
+                ).onSuccess { items = it }
+                isLoading = false
+            }
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,10 +66,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -520,6 +529,13 @@ private fun PlaybackSettingsSubscreen(
                 )
                 LinearHairlineDivider()
                 ChipSelectorRow(
+                    title = "Formato da tela padrão",
+                    options = listOf("fit" to "Original", "zoom" to "Tela cheia", "fill" to "Esticar"),
+                    selected = session.playerResizeMode,
+                    onSelect = { scope.launch { preferencesStore.updatePlaybackSettings(playerResizeMode = it) } },
+                )
+                LinearHairlineDivider()
+                ChipSelectorRow(
                     title = "Bitrate máximo (HLS)",
                     options = listOf(40 to "Máximo", 20 to "20M", 10 to "10M", 5 to "5M"),
                     selected = session.maxBitrateMbps,
@@ -630,7 +646,14 @@ private fun AudioSubtitleSettingsSubscreen(
         }
 
         item(key = "subtitles") {
-            LinearSectionGroup(title = "Legendas") {
+            LinearSectionGroup(title = "Legendas · Padrão Cinema") {
+                CinemaSubtitlePreviewBox(
+                    subtitleColor = session.subtitleColor,
+                    subtitleFont = session.subtitleFont,
+                    subtitleBackground = session.subtitleBackground,
+                    subtitleSizeScale = session.subtitleSizeScale,
+                )
+                LinearHairlineDivider()
                 ChipSelectorRow(
                     title = "Idioma preferido de legendas",
                     options = listOf("por" to "Português", "eng" to "Inglês", "spa" to "Espanhol", "off" to "Desativadas"),
@@ -646,17 +669,210 @@ private fun AudioSubtitleSettingsSubscreen(
                 )
                 LinearHairlineDivider()
                 ChipSelectorRow(
-                    title = "Tamanho da fonte",
-                    options = listOf(0.85f to "Pequeno", 1.0f to "Médio", 1.2f to "Grande", 1.4f to "Extra"),
-                    selected = session.subtitleSizeScale,
-                    onSelect = { scope.launch { preferencesStore.updateAudioSubtitleSettings(subtitleSizeScale = it) } },
+                    title = "Cor da legenda",
+                    options = listOf(
+                        "yellow" to "Amarelo Cinema",
+                        "white" to "Branco",
+                        "amber" to "Âmbar",
+                        "cyan" to "Ciano",
+                    ),
+                    selected = session.subtitleColor,
+                    onSelect = { scope.launch { preferencesStore.updateAudioSubtitleSettings(subtitleColor = it) } },
                 )
                 LinearHairlineDivider()
                 ChipSelectorRow(
-                    title = "Estilo do fundo",
-                    options = listOf("shadow" to "Sombra", "box" to "Fundo escuro", "none" to "Limpo"),
+                    title = "Fonte",
+                    options = listOf(
+                        "sans_bold" to "Cinema Bold",
+                        "serif" to "Clássica Serif",
+                        "sans" to "Sans",
+                        "mono" to "Mono",
+                    ),
+                    selected = session.subtitleFont,
+                    onSelect = { scope.launch { preferencesStore.updateAudioSubtitleSettings(subtitleFont = it) } },
+                )
+                LinearHairlineDivider()
+                ChipSelectorRow(
+                    title = "Contorno e fundo",
+                    options = listOf(
+                        "outline" to "Contorno Cinema",
+                        "shadow" to "Sombra",
+                        "box" to "Fundo escuro",
+                        "none" to "Limpo",
+                    ),
                     selected = session.subtitleBackground,
                     onSelect = { scope.launch { preferencesStore.updateAudioSubtitleSettings(subtitleBackground = it) } },
+                )
+                LinearHairlineDivider()
+                ChipSelectorRow(
+                    title = "Tamanho da fonte",
+                    options = listOf(0.85f to "Pequeno", 1.05f to "Cinema", 1.25f to "Grande", 1.45f to "Extra"),
+                    selected = session.subtitleSizeScale,
+                    onSelect = { scope.launch { preferencesStore.updateAudioSubtitleSettings(subtitleSizeScale = it) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaSubtitlePreviewBox(
+    subtitleColor: String,
+    subtitleFont: String,
+    subtitleBackground: String,
+    subtitleSizeScale: Float,
+) {
+    val palette = VelvetColors.current
+    val textColor = when (subtitleColor) {
+        "white" -> Color(0xFFF5F5F5)
+        "amber" -> Color(0xFFF59E0B)
+        "cyan" -> Color(0xFF67E8F9)
+        else -> Color(0xFFF5D042) // Classic Cinema Yellow
+    }
+    val fontFamily = when (subtitleFont) {
+        "serif" -> FontFamily.Serif
+        "mono" -> FontFamily.Monospace
+        else -> FontFamily.SansSerif
+    }
+    val fontWeight = when (subtitleFont) {
+        "sans" -> FontWeight.Normal
+        else -> FontWeight.Bold
+    }
+    val fontSize = (14.5f * subtitleSizeScale).sp
+    val lineHeight = (19.5f * subtitleSizeScale).sp
+    val sampleText = "Nós não tememos a escuridão.\nÉ nela que o sinal fica mais claro."
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "PREVIEW EM TEMPO REAL",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                letterSpacing = 1.2.sp,
+            )
+            Text(
+                text = "16:9  ·  24FPS",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black)
+                .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp)),
+        ) {
+            // Simulated atmospheric widescreen cinema frame between letterbox bars
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .padding(vertical = 14.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF2A2622),
+                                Color(0xFF151417),
+                                Color(0xFF070709),
+                            ),
+                            center = Offset(320f, 140f),
+                            radius = 520f,
+                        ),
+                    ),
+            )
+
+            // Subtle cinema frame vignette + timecode marker
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.55f),
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.72f),
+                            ),
+                        ),
+                    ),
+            )
+
+            Text(
+                text = "01:14:22",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+
+            // Live styled subtitle preview anchored in lower third (matching PlayerView 8% bottom padding)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp, vertical = 16.dp)
+                    .then(
+                        if (subtitleBackground == "box") {
+                            Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xB8000000))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                val baseStyle = TextStyle(
+                    fontFamily = fontFamily,
+                    fontWeight = fontWeight,
+                    fontSize = fontSize,
+                    lineHeight = lineHeight,
+                    textAlign = TextAlign.Center,
+                    letterSpacing = 0.2.sp,
+                )
+
+                if (subtitleBackground == "outline") {
+                    // Crisp black cinema outline drawn underneath the foreground text
+                    Text(
+                        text = sampleText,
+                        style = baseStyle.copy(
+                            color = Color.Black,
+                            drawStyle = Stroke(width = 7f, join = StrokeJoin.Round),
+                        ),
+                    )
+                }
+
+                Text(
+                    text = sampleText,
+                    style = baseStyle.copy(
+                        color = textColor,
+                        shadow = when (subtitleBackground) {
+                            "shadow" -> Shadow(
+                                color = Color.Black,
+                                offset = Offset(2f, 3f),
+                                blurRadius = 6f,
+                            )
+                            "outline" -> Shadow(
+                                color = Color.Black.copy(alpha = 0.65f),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 3f,
+                            )
+                            else -> null
+                        },
+                    ),
                 )
             }
         }

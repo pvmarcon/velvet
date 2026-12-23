@@ -117,4 +117,14 @@ class AudioAndUpdateTest {
         assertEquals(0.15f, stats.appFraction, 0.001f)
         assertEquals(0.65f, stats.otherUsedFraction, 0.001f)
     }
+
+    @Test
+    fun `session defaults use Cinema Yellow subtitles and fit resize mode`() {
+        val defaults = com.velvet.app.data.local.VelvetSessionState()
+        assertEquals("yellow", defaults.subtitleColor)
+        assertEquals("sans_bold", defaults.subtitleFont)
+        assertEquals("outline", defaults.subtitleBackground)
+        assertEquals(1.05f, defaults.subtitleSizeScale, 0.001f)
+        assertEquals("fit", defaults.playerResizeMode)
+    }
 }

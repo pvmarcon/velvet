@@ -110,11 +110,14 @@ fun JellyseerrScreen(
     val palette = VelvetColors.current
     val scope = rememberCoroutineScope()
     val session by preferencesStore.sessionFlow.collectAsState(initial = null)
-    val isConfigured = session?.isJellyseerrConfigured == true
-
-    if (!isConfigured) {
+    val currentSession = session
+    if (currentSession == null) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
+    if (!currentSession.isJellyseerrConfigured) {
         JellyseerrSetupView(
-            defaultUsername = session?.username.orEmpty(),
+            defaultUsername = currentSession.username,
             jellyseerrRepository = jellyseerrRepository,
         )
         return
@@ -125,9 +128,9 @@ fun JellyseerrScreen(
     var searchResults by remember { mutableStateOf<List<JellyseerrMediaItem>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
 
-    var discover by remember { mutableStateOf<JellyseerrDiscoverData?>(null) }
-    var requests by remember { mutableStateOf<List<JellyseerrRequestRecord>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    val discover by jellyseerrRepository.cachedDiscover.collectAsState()
+    val requests by jellyseerrRepository.cachedRequests.collectAsState()
+    var isLoading by remember { mutableStateOf(discover == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var bannerMessage by remember { mutableStateOf<String?>(null) }
 
@@ -154,14 +157,19 @@ fun JellyseerrScreen(
             isLoading = true
             errorMessage = null
             jellyseerrRepository.loadDiscover()
-                .onSuccess { discover = it }
                 .onFailure { errorMessage = it.message ?: "Erro ao conectar ao Jellyseerr" }
-            jellyseerrRepository.getRequests().onSuccess { requests = it }
+            jellyseerrRepository.getRequests()
             isLoading = false
         }
     }
 
-    LaunchedEffect(Unit) { loadAll() }
+    LaunchedEffect(Unit) {
+        if (jellyseerrRepository.cachedDiscover.value == null) {
+            loadAll()
+        } else {
+            isLoading = false
+        }
+    }
 
     LaunchedEffect(searchQuery) {
         if (searchQuery.trim().length < 2) {

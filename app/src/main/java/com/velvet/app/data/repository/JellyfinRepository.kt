@@ -21,13 +21,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class HomeShelf(
@@ -59,13 +67,70 @@ class JellyfinRepository(
     @Volatile
     private var cachedApi: JellyfinApi? = null
 
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Emitted ONLY when an authenticated Jellyfin request receives HTTP 401
+    private val _sessionExpiredFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpiredFlow: SharedFlow<Unit> = _sessionExpiredFlow.asSharedFlow()
+
+    // App-scoped in-memory caches so tab switches (Início <-> Pedidos <-> Catálogo) render instantaneously
+    private val _cachedHomeFeed = MutableStateFlow<HomeFeedData?>(null)
+    val cachedHomeFeed: StateFlow<HomeFeedData?> = _cachedHomeFeed.asStateFlow()
+
+    private val _cachedLibraries = MutableStateFlow<List<BaseItemDto>>(emptyList())
+    val cachedLibraries: StateFlow<List<BaseItemDto>> = _cachedLibraries.asStateFlow()
+
+    private val libraryItemsCache = ConcurrentHashMap<String, List<BaseItemDto>>()
+
     val sessionFlow: Flow<VelvetSessionState> = prefs.sessionFlow
     val savedAccountsFlow: Flow<List<ServerAccountEntity>> = serverAccountDao.observeAll()
+
+    private fun libraryCacheKey(
+        parentId: String?,
+        includeItemTypes: String?,
+        sortBy: String,
+        sortOrder: String,
+    ): String = "${parentId.orEmpty()}|${includeItemTypes.orEmpty()}|$sortBy|$sortOrder"
+
+    fun getCachedLibraryItems(
+        parentId: String?,
+        includeItemTypes: String? = "Movie,Series",
+        sortBy: String = "DateCreated,SortName",
+        sortOrder: String = "Descending",
+    ): List<BaseItemDto>? = libraryItemsCache[libraryCacheKey(parentId, includeItemTypes, sortBy, sortOrder)]
+
+    fun clearCaches() {
+        _cachedHomeFeed.value = null
+        _cachedLibraries.value = emptyList()
+        libraryItemsCache.clear()
+    }
 
     fun createOkHttpClient(
         tokenProvider: () -> String = { cachedToken },
         deviceIdProvider: () -> String = { cachedDeviceId },
     ): OkHttpClient {
+        val unauthorizedDetector = Interceptor { chain ->
+            val request = chain.request()
+            val hadToken = tokenProvider().isNotBlank()
+            val response = chain.proceed(request)
+            if (response.code == 401 && hadToken) {
+                val path = request.url.encodedPath
+                val isAuthEndpoint = path.contains("AuthenticateByName", ignoreCase = true) ||
+                    path.contains("QuickConnect", ignoreCase = true) ||
+                    path.contains("Sessions/Logout", ignoreCase = true) ||
+                    path.contains("System/Info/Public", ignoreCase = true)
+                if (!isAuthEndpoint) {
+                    cachedToken = ""
+                    clearCaches()
+                    cleanupScope.launch {
+                        runCatching { prefs.clearAuth() }
+                        _sessionExpiredFlow.tryEmit(Unit)
+                    }
+                }
+            }
+            response
+        }
+
         return OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -76,6 +141,7 @@ class JellyfinRepository(
                     tokenProvider = tokenProvider,
                 ),
             )
+            .addInterceptor(unauthorizedDetector)
             .build()
     }
 
@@ -167,6 +233,7 @@ class JellyfinRepository(
         username: String,
     ): VelvetSessionState {
         val normalized = PreferencesStore.normalizeUrl(serverUrl)
+        clearCaches()
         prefs.saveAuth(normalized, serverName, accessToken, userId, username)
         cachedToken = accessToken
         serverAccountDao.upsert(
@@ -184,6 +251,7 @@ class JellyfinRepository(
     }
 
     suspend fun switchAccount(account: ServerAccountEntity) {
+        clearCaches()
         prefs.saveAuth(
             serverUrl = account.serverUrl,
             serverName = account.serverName,
@@ -202,7 +270,15 @@ class JellyfinRepository(
     }
 
     suspend fun logout() {
+        // Tell Jellyfin to revoke the current access token so stale sessions don't accumulate
+        runCatching {
+            val (session, api) = activeSessionAndApi()
+            if (session.accessToken.isNotBlank()) {
+                api.logoutSession()
+            }
+        }
         cachedToken = ""
+        clearCaches()
         prefs.clearAuth()
     }
 
@@ -238,12 +314,14 @@ class JellyfinRepository(
             nextUp = nextUp,
             libraries = views,
             shelves = shelves,
-        )
+        ).also { _cachedHomeFeed.value = it }
     }
 
     suspend fun getLibraries(): Result<List<BaseItemDto>> = runCatching {
         val (session, api) = activeSessionAndApi()
-        api.getUserViews(session.userId).items
+        api.getUserViews(session.userId).items.also {
+            _cachedLibraries.value = it
+        }
     }
 
     suspend fun getLibraryItems(
@@ -263,7 +341,11 @@ class JellyfinRepository(
             sortOrder = sortOrder,
             startIndex = startIndex,
             limit = limit,
-        ).items
+        ).items.also { items ->
+            if (startIndex == 0) {
+                libraryItemsCache[libraryCacheKey(parentId, includeItemTypes, sortBy, sortOrder)] = items
+            }
+        }
     }
 
     suspend fun search(query: String): Result<List<BaseItemDto>> = runCatching {
@@ -318,8 +400,6 @@ class JellyfinRepository(
         if (currentlyFavorite) api.unmarkFavorite(session.userId, itemId)
         else api.markFavorite(session.userId, itemId)
     }
-
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     suspend fun reportPlaybackStart(info: PlaybackStartInfo) {
         runCatching {

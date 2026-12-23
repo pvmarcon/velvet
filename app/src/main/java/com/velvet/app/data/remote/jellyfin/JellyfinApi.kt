@@ -17,6 +17,9 @@ interface JellyfinApi {
         @Body request: AuthenticateByNameRequest,
     ): AuthResponse
 
+    @POST("Sessions/Logout")
+    suspend fun logoutSession()
+
     @GET("QuickConnect/Enabled")
     suspend fun isQuickConnectEnabled(): Boolean
 

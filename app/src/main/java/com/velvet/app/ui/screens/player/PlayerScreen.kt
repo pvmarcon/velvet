@@ -3,7 +3,9 @@ package com.velvet.app.ui.screens.player
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,11 +41,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
@@ -73,6 +80,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +101,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -110,6 +119,7 @@ import com.velvet.app.ui.components.VelvetGlassButton
 import com.velvet.app.ui.components.VelvetGlassIconButton
 import com.velvet.app.ui.components.VelvetPrimaryButton
 import com.velvet.app.ui.theme.VelvetColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -169,9 +179,25 @@ fun PlayerScreen(
     var gestureHudLabel by remember { mutableStateOf<String?>(null) }
     var isHoldBoosting by remember { mutableStateOf(false) }
 
+    val configuration = LocalConfiguration.current
     val sessionTracker = remember { ActivePlaybackTracker() }
     val streamMutex = remember { Mutex() }
     var appliedInitialDirectAudio by remember { mutableStateOf(false) }
+    var appliedInitialSubtitle by remember { mutableStateOf(false) }
+    var manualOrientation by remember { mutableStateOf<String?>(null) }
+    var resizeMode by remember(settings.playerResizeMode) { mutableStateOf(settings.playerResizeMode) }
+    var hudToastJob by remember { mutableStateOf<Job?>(null) }
+
+    fun flashHud(message: String) {
+        hudToastJob?.cancel()
+        gestureHudLabel = message
+        hudToastJob = scope.launch {
+            delay(1400)
+            if (gestureHudLabel == message) {
+                gestureHudLabel = null
+            }
+        }
+    }
 
     BackHandler(enabled = showTracksSheet) {
         showTracksSheet = false
@@ -205,11 +231,12 @@ fun PlayerScreen(
             .build()
     }
 
-    // Apply requested player orientation & keep screen on
-    DisposableEffect(settings.playerOrientation) {
+    // Apply requested player orientation (or live manual toggle) & keep screen on
+    DisposableEffect(settings.playerOrientation, manualOrientation) {
         val activity = context as? Activity
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        when (settings.playerOrientation) {
+        val effectiveOrientation = manualOrientation ?: settings.playerOrientation
+        when (effectiveOrientation) {
             "landscape" -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             "portrait" -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -299,6 +326,7 @@ fun PlayerScreen(
         errorText = null
         isBuffering = true
         appliedInitialDirectAudio = false
+        appliedInitialSubtitle = false
         val session = preferencesStore.currentSession()
         playbackSpeed = session.defaultPlaybackSpeed
         exoPlayer.setPlaybackSpeed(playbackSpeed)
@@ -390,6 +418,13 @@ fun PlayerScreen(
 
         val resolvedPlayMethod = if (useDirect) "DirectPlay" else "Transcode"
 
+        // Only burn bitmap subtitles (PGS/VobSub) in HLS; all text subtitles render natively as WebVTT sidecars
+        val hlsBurnSubIdx = effectiveSubIdx?.takeIf { idx ->
+            idx >= 0 && JellyfinUrlBuilder.isBitmapSubtitleCodec(
+                source?.mediaStreams?.firstOrNull { it.index == idx }?.codec,
+            )
+        }
+
         val streamUrl = if (useDirect) {
             isHlsFallback = false
             playModeLabel = "DIRECT PLAY"
@@ -412,13 +447,14 @@ fun PlayerScreen(
                 playSessionId = pbInfo.playSessionId,
                 maxBitrateBps = session.maxBitrateMbps * 1_000_000L,
                 audioStreamIndex = effectiveAudioIdx,
-                subtitleStreamIndex = effectiveSubIdx?.takeIf { it >= 0 },
+                subtitleStreamIndex = hlsBurnSubIdx,
             )
         }
 
+        // Attach WebVTT sidecar tracks for ALL non-bitmap subtitles (both embedded MKV SRT/ASS & external files)
         val subtitleConfigs = source?.mediaStreams
             .orEmpty()
-            .filter { it.type == "Subtitle" && (it.isExternal || it.deliveryUrl != null) }
+            .filter { it.type == "Subtitle" && !JellyfinUrlBuilder.isBitmapSubtitleCodec(it.codec) }
             .map { sub ->
                 val url = JellyfinUrlBuilder.subtitleUrl(
                     serverUrl = session.serverUrl,
@@ -428,9 +464,11 @@ fun PlayerScreen(
                     accessToken = session.accessToken,
                 )
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+                    .setId("velvet_sub_${sub.index}")
                     .setMimeType(MimeTypes.TEXT_VTT)
                     .setLanguage(sub.language)
                     .setLabel(sub.friendlyLabel)
+                    .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
                     .setSelectionFlags(if (sub.index == effectiveSubIdx) C.SELECTION_FLAG_DEFAULT else 0)
                     .build()
             }
@@ -443,10 +481,12 @@ fun PlayerScreen(
             }
             .build()
 
+        val shouldDisableText = effectiveSubIdx == null || effectiveSubIdx == -1 || hlsBurnSubIdx != null
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, effectiveSubIdx == -1)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, shouldDisableText)
             .build()
         exoPlayer.volume = 1f
         exoPlayer.setMediaItem(mediaItem, effectiveStartMs)
@@ -475,7 +515,7 @@ fun PlayerScreen(
         )
     }
 
-    // Apply preferred audio track in Direct Play + silent-audio safety fallback + auto-play next episode
+    // Apply preferred audio & subtitle tracks + silent-audio safety fallback + auto-play next episode
     DisposableEffect(exoPlayer, settings.autoPlayNextEpisode) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -509,7 +549,28 @@ fun PlayerScreen(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                if (isOffline || isHlsFallback) return
+                if (isOffline) return
+
+                // Auto-select resolved subtitle track in both Direct Play and HLS modes
+                if (!appliedInitialSubtitle) {
+                    val subIdx = selectedSubIndex
+                    val sourceSubStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Subtitle" }
+                    val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                    if (subIdx != null && subIdx >= 0 && textGroups.isNotEmpty()) {
+                        val desiredSub = sourceSubStreams.firstOrNull { it.index == subIdx }
+                        if (desiredSub != null && selectExoTextTrack(exoPlayer, desiredSub, sourceSubStreams)) {
+                            appliedInitialSubtitle = true
+                        }
+                    } else if (subIdx == null || subIdx == -1) {
+                        appliedInitialSubtitle = true
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                    }
+                }
+
+                if (isHlsFallback) return
                 val sourceAudioStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Audio" }
                 if (sourceAudioStreams.isEmpty()) return
 
@@ -745,32 +806,61 @@ fun PlayerScreen(
             },
             update = { view ->
                 view.player = exoPlayer
+                view.resizeMode = when (resizeMode) {
+                    "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
                 view.subtitleView?.let { subView ->
+                    subView.setApplyEmbeddedStyles(false)
+                    subView.setApplyEmbeddedFontSizes(false)
+                    subView.setBottomPaddingFraction(0.08f)
                     subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
+
+                    val fgColor = when (settings.subtitleColor) {
+                        "white" -> AndroidColor.parseColor("#FFF5F5F5")
+                        "amber" -> AndroidColor.parseColor("#FFF59E0B")
+                        "cyan" -> AndroidColor.parseColor("#FF67E8F9")
+                        else -> AndroidColor.parseColor("#FFF5D042") // Classic Cinema Yellow
+                    }
+                    val typeface = when (settings.subtitleFont) {
+                        "serif" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                        "sans" -> Typeface.SANS_SERIF
+                        "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) // Cinema Bold
+                    }
                     val style = when (settings.subtitleBackground) {
                         "box" -> CaptionStyleCompat(
-                            AndroidColor.WHITE,
-                            AndroidColor.argb(170, 0, 0, 0),
+                            fgColor,
+                            AndroidColor.argb(180, 0, 0, 0),
                             AndroidColor.TRANSPARENT,
                             CaptionStyleCompat.EDGE_TYPE_NONE,
                             AndroidColor.TRANSPARENT,
-                            null,
+                            typeface,
                         )
-                        "none" -> CaptionStyleCompat(
-                            AndroidColor.WHITE,
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_NONE,
-                            AndroidColor.TRANSPARENT,
-                            null,
-                        )
-                        else -> CaptionStyleCompat(
-                            AndroidColor.WHITE,
+                        "shadow" -> CaptionStyleCompat(
+                            fgColor,
                             AndroidColor.TRANSPARENT,
                             AndroidColor.TRANSPARENT,
                             CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
                             AndroidColor.BLACK,
-                            null,
+                            typeface,
+                        )
+                        "none" -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                            AndroidColor.TRANSPARENT,
+                            typeface,
+                        )
+                        else -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            AndroidColor.BLACK,
+                            typeface,
                         )
                     }
                     subView.setStyle(style)
@@ -1028,12 +1118,14 @@ fun PlayerScreen(
                     }
                 }
 
-                // Bottom Scrubbing Bar
+                // Bottom Scrubbing Bar + Quick Display Controls (Orientation & Fullscreen Aspect Ratio)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Slider(
                         value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
@@ -1058,29 +1150,122 @@ fun PlayerScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.textPrimary,
                         )
-                        if (!isOffline) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // Toggle Screen Orientation (Landscape <-> Portrait)
+                            val isCurrentlyLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0x8C0A0A0D))
+                                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
                                     .clickable {
-                                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                                        scope.launch { startStream(forceHls = !isHlsFallback) }
+                                        triggerHaptic()
+                                        val next = if (isCurrentlyLandscape) "portrait" else "landscape"
+                                        manualOrientation = next
+                                        flashHud(if (next == "landscape") "ORIENTAÇÃO  ·  PAISAGEM" else "ORIENTAÇÃO  ·  RETRATO")
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = null,
-                                    tint = palette.textSecondary,
+                                    imageVector = Icons.Rounded.ScreenRotation,
+                                    contentDescription = "Alternar orientação",
+                                    tint = palette.textPrimary,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = if (isHlsFallback) "TENTAR DIRECT PLAY" else "FORÇAR HLS",
+                                    text = if (isCurrentlyLandscape) "RETRATO" else "PAISAGEM",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
                                 )
+                            }
+
+                            // Toggle Fullscreen Aspect Ratio (Original with black bars <-> Fill/Crop removing black bars <-> Stretch)
+                            val resizeLabel = when (resizeMode) {
+                                "zoom" -> "PREENCHER"
+                                "fill" -> "ESTICAR"
+                                else -> "ORIGINAL"
+                            }
+                            val resizeIcon = when (resizeMode) {
+                                "zoom" -> Icons.Rounded.Fullscreen
+                                "fill" -> Icons.Rounded.AspectRatio
+                                else -> Icons.Rounded.FitScreen
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.22f)
+                                        else Color(0x8C0A0A0D),
+                                    )
+                                    .border(
+                                        0.5.dp,
+                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .clickable {
+                                        triggerHaptic()
+                                        val next = when (resizeMode) {
+                                            "fit" -> "zoom"
+                                            "zoom" -> "fill"
+                                            else -> "fit"
+                                        }
+                                        resizeMode = next
+                                        val hudName = when (next) {
+                                            "zoom" -> "TELA CHEIA  ·  SEM BORDAS"
+                                            "fill" -> "TELA  ·  ESTICADA"
+                                            else -> "TELA  ·  ORIGINAL"
+                                        }
+                                        flashHud(hudName)
+                                        scope.launch {
+                                            preferencesStore.updatePlaybackSettings(playerResizeMode = next)
+                                        }
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = resizeIcon,
+                                    contentDescription = "Formato da tela",
+                                    tint = if (resizeMode != "fit") palette.accent else palette.textPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = resizeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (resizeMode != "fit") palette.textPrimary else palette.textSecondary,
+                                )
+                            }
+
+                            if (!isOffline) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable {
+                                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                            scope.launch { startStream(forceHls = !isHlsFallback) }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (isHlsFallback) "DIRECT" else "HLS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                }
                             }
                         }
                         Text(
@@ -1161,8 +1346,10 @@ fun PlayerScreen(
                                 selected = selectedSubIndex == -1,
                                 onClick = {
                                     selectedSubIndex = -1
+                                    appliedInitialSubtitle = true
                                     exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                                         .buildUpon()
+                                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                                         .build()
                                     showTracksSheet = false
@@ -1175,12 +1362,15 @@ fun PlayerScreen(
                                 selected = selectedSubIndex == stream.index,
                                 onClick = {
                                     selectedSubIndex = stream.index
-                                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                        .build()
-                                    selectExoTextTrack(exoPlayer, stream)
+                                    appliedInitialSubtitle = true
                                     showTracksSheet = false
+                                    val selected = selectExoTextTrack(exoPlayer, stream, subStreams)
+                                    if (!selected && isHlsFallback && JellyfinUrlBuilder.isBitmapSubtitleCodec(stream.codec)) {
+                                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                        scope.launch {
+                                            startStream(forceHls = true, audioIdx = selectedAudioIndex, subIdx = stream.index)
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -1243,22 +1433,66 @@ private fun selectExoAudioTrack(
     return false
 }
 
-private fun selectExoTextTrack(exoPlayer: ExoPlayer, stream: MediaStream) {
-    val groups = exoPlayer.currentTracks.groups
-    for (group in groups) {
-        if (group.type == C.TRACK_TYPE_TEXT) {
+private fun selectExoTextTrack(
+    exoPlayer: ExoPlayer,
+    stream: MediaStream,
+    allSubStreams: List<MediaStream>,
+): Boolean {
+    val textGroups = exoPlayer.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+    if (textGroups.isEmpty()) return false
+
+    fun applyOverride(group: Tracks.Group, trackIndex: Int): Boolean {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+            .build()
+        return true
+    }
+
+    val targetId = "velvet_sub_${stream.index}"
+
+    // 1. Exact match by our custom WebVTT sidecar ID (MergingMediaSource may prefix with "<period>:")
+    for (group in textGroups) {
+        for (i in 0 until group.length) {
+            val id = group.getTrackFormat(i).id
+            if (id == targetId || id?.endsWith(":$targetId") == true) {
+                return applyOverride(group, i)
+            }
+        }
+    }
+
+    // 2. Exact match by label
+    for (group in textGroups) {
+        for (i in 0 until group.length) {
+            val format = group.getTrackFormat(i)
+            if (format.label == stream.friendlyLabel) {
+                return applyOverride(group, i)
+            }
+        }
+    }
+
+    // 3. Language equivalence match (por/pt, eng/en, spa/es, etc.)
+    if (!stream.language.isNullOrBlank()) {
+        for (group in textGroups) {
             for (i in 0 until group.length) {
                 val format = group.getTrackFormat(i)
-                if (format.label == stream.friendlyLabel || format.language == stream.language) {
-                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                        .buildUpon()
-                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
-                        .build()
-                    return
+                if (format.language.equals(stream.language, ignoreCase = true) ||
+                    AudioCapabilityHelper.matchesLanguage(format.language, stream.language)
+                ) {
+                    return applyOverride(group, i)
                 }
             }
         }
     }
+
+    // 4. Ordinal fallback (useful for embedded bitmap PGS/VobSub or unlabeled tracks)
+    val ordinal = allSubStreams.indexOfFirst { it.index == stream.index }
+    if (ordinal in textGroups.indices && textGroups[ordinal].length > 0) {
+        return applyOverride(textGroups[ordinal], 0)
+    }
+
+    return false
 }
 
 @Composable

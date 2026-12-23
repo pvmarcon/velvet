@@ -96,6 +96,17 @@ fun VelvetApp(container: VelvetContainer) {
         }
     }
 
+    // Only redirect to login if the server explicitly rejects the saved AccessToken with HTTP 401
+    LaunchedEffect(Unit) {
+        container.jellyfinRepository.sessionExpiredFlow.collect {
+            if (navController.currentDestination?.route != VelvetRoutes.AUTH) {
+                navController.navigate(VelvetRoutes.AUTH) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        }
+    }
+
     fun triggerUpdateInstall() {
         val target = availableUpdate ?: return
         if (isDownloadingUpdate) return
@@ -179,9 +190,12 @@ fun VelvetApp(container: VelvetContainer) {
                             VelvetSplashScreen(
                                 fullAnimation = session.fullSplashAnimation,
                                 onFinished = {
-                                    val target = if (session.isAuthenticated) VelvetRoutes.HOME else VelvetRoutes.AUTH
-                                    navController.navigate(target) {
-                                        popUpTo(VelvetRoutes.SPLASH) { inclusive = true }
+                                    scope.launch {
+                                        val persisted = container.preferencesStore.currentSession()
+                                        val target = if (persisted.isAuthenticated) VelvetRoutes.HOME else VelvetRoutes.AUTH
+                                        navController.navigate(target) {
+                                            popUpTo(VelvetRoutes.SPLASH) { inclusive = true }
+                                        }
                                     }
                                 },
                             )

@@ -197,4 +197,58 @@ class JellyfinClientTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `subtitle url always requests WebVTT, detects bitmap subtitle codecs, and logoutSession posts to Sessions Logout`() = runTest {
+        val embeddedSrt = com.velvet.app.data.remote.jellyfin.MediaStream(
+            index = 3,
+            type = "Subtitle",
+            codec = "subrip",
+            language = "por",
+            isExternal = false,
+            deliveryUrl = null,
+        )
+        val externalAss = com.velvet.app.data.remote.jellyfin.MediaStream(
+            index = 4,
+            type = "Subtitle",
+            codec = "ass",
+            language = "eng",
+            isExternal = true,
+            deliveryUrl = "/Videos/item1/ms1/Subtitles/4/0/Stream.ass",
+        )
+        assertEquals(
+            "https://jf.example.com/Videos/item1/ms1/Subtitles/3/0/Stream.vtt?api_key=tok",
+            JellyfinUrlBuilder.subtitleUrl("https://jf.example.com/", "item1", "ms1", embeddedSrt, "tok"),
+        )
+        assertEquals(
+            "https://jf.example.com/Videos/item1/ms1/Subtitles/4/0/Stream.vtt?api_key=tok",
+            JellyfinUrlBuilder.subtitleUrl("https://jf.example.com", "item1", "ms1", externalAss, "tok"),
+        )
+
+        assertTrue(JellyfinUrlBuilder.isBitmapSubtitleCodec("pgssub"))
+        assertTrue(JellyfinUrlBuilder.isBitmapSubtitleCodec("dvdsub"))
+        assertTrue(JellyfinUrlBuilder.isBitmapSubtitleCodec("vobsub"))
+        assertTrue(!JellyfinUrlBuilder.isBitmapSubtitleCodec("subrip"))
+        assertTrue(!JellyfinUrlBuilder.isBitmapSubtitleCodec("ass"))
+        assertTrue(!JellyfinUrlBuilder.isBitmapSubtitleCodec("webvtt"))
+
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.start()
+        try {
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .client(OkHttpClient())
+                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+                .build()
+                .create(JellyfinApi::class.java)
+
+            api.logoutSession()
+            val req = server.takeRequest()
+            assertEquals("POST", req.method)
+            assertEquals("/Sessions/Logout", req.path)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

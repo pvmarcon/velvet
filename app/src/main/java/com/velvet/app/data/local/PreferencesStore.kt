@@ -56,13 +56,16 @@ data class VelvetSessionState(
     val bufferForwardSec: Int = 15,
     val bufferBackSec: Int = 10,
 
-    // Audio & Subtitles
+    // Audio & Subtitles (Cinema Yellow Defaults)
     val preferredAudioLang: String = "system", // system, por, eng, jpn, spa, original
     val forceStereoAudio: Boolean = false,
     val preferredSubtitleLang: String = "por", // off, por, eng, spa
     val subtitleMode: String = "default", // default, always, forced, off
-    val subtitleSizeScale: Float = 1.0f, // 0.85, 1.0, 1.2, 1.4
-    val subtitleBackground: String = "shadow", // none, shadow, box
+    val subtitleSizeScale: Float = 1.05f, // 0.85, 1.05, 1.25, 1.45
+    val subtitleBackground: String = "outline", // outline, shadow, box, none
+    val subtitleColor: String = "yellow", // yellow, white, amber, cyan
+    val subtitleFont: String = "sans_bold", // sans_bold, serif, sans, mono
+    val playerResizeMode: String = "fit", // fit, zoom, fill
 
     // Downloads & Updates
     val downloadQualityMbps: Int = 0, // 0 = Original
@@ -110,6 +113,7 @@ class PreferencesStore(private val context: Context) {
         val HOLD_PLAYBACK_SPEED = floatPreferencesKey("hold_playback_speed")
         val DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
         val PLAYER_ORIENTATION = stringPreferencesKey("player_orientation")
+        val PLAYER_RESIZE_MODE = stringPreferencesKey("player_resize_mode")
         val ASK_RESUME_OR_RESTART = booleanPreferencesKey("ask_resume_or_restart")
         val AUTO_PLAY_NEXT_EPISODE = booleanPreferencesKey("auto_play_next_episode")
         val ENABLE_HAPTICS = booleanPreferencesKey("enable_haptics")
@@ -122,6 +126,8 @@ class PreferencesStore(private val context: Context) {
         val SUBTITLE_MODE = stringPreferencesKey("subtitle_mode")
         val SUBTITLE_SIZE_SCALE = floatPreferencesKey("subtitle_size_scale")
         val SUBTITLE_BACKGROUND = stringPreferencesKey("subtitle_background")
+        val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
+        val SUBTITLE_FONT = stringPreferencesKey("subtitle_font")
 
         val DOWNLOAD_QUALITY_MBPS = intPreferencesKey("download_quality_mbps")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
@@ -155,6 +161,7 @@ class PreferencesStore(private val context: Context) {
             holdPlaybackSpeed = prefs[Keys.HOLD_PLAYBACK_SPEED] ?: 2.0f,
             defaultPlaybackSpeed = prefs[Keys.DEFAULT_PLAYBACK_SPEED] ?: 1.0f,
             playerOrientation = prefs[Keys.PLAYER_ORIENTATION] ?: "auto",
+            playerResizeMode = prefs[Keys.PLAYER_RESIZE_MODE] ?: "fit",
             askResumeOrRestart = prefs[Keys.ASK_RESUME_OR_RESTART] ?: false,
             autoPlayNextEpisode = prefs[Keys.AUTO_PLAY_NEXT_EPISODE] ?: true,
             enableHaptics = prefs[Keys.ENABLE_HAPTICS] ?: true,
@@ -164,8 +171,10 @@ class PreferencesStore(private val context: Context) {
             forceStereoAudio = prefs[Keys.FORCE_STEREO_AUDIO] ?: false,
             preferredSubtitleLang = prefs[Keys.PREFERRED_SUBTITLE_LANG] ?: "por",
             subtitleMode = prefs[Keys.SUBTITLE_MODE] ?: "default",
-            subtitleSizeScale = prefs[Keys.SUBTITLE_SIZE_SCALE] ?: 1.0f,
-            subtitleBackground = prefs[Keys.SUBTITLE_BACKGROUND] ?: "shadow",
+            subtitleSizeScale = prefs[Keys.SUBTITLE_SIZE_SCALE] ?: 1.05f,
+            subtitleBackground = prefs[Keys.SUBTITLE_BACKGROUND] ?: "outline",
+            subtitleColor = prefs[Keys.SUBTITLE_COLOR] ?: "yellow",
+            subtitleFont = prefs[Keys.SUBTITLE_FONT] ?: "sans_bold",
             downloadQualityMbps = prefs[Keys.DOWNLOAD_QUALITY_MBPS] ?: 0,
             downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
@@ -244,6 +253,7 @@ class PreferencesStore(private val context: Context) {
         holdPlaybackSpeed: Float? = null,
         defaultPlaybackSpeed: Float? = null,
         playerOrientation: String? = null,
+        playerResizeMode: String? = null,
         askResumeOrRestart: Boolean? = null,
         autoPlayNextEpisode: Boolean? = null,
         enableHaptics: Boolean? = null,
@@ -262,6 +272,7 @@ class PreferencesStore(private val context: Context) {
             holdPlaybackSpeed?.let { p[Keys.HOLD_PLAYBACK_SPEED] = it }
             defaultPlaybackSpeed?.let { p[Keys.DEFAULT_PLAYBACK_SPEED] = it }
             playerOrientation?.let { p[Keys.PLAYER_ORIENTATION] = it }
+            playerResizeMode?.let { p[Keys.PLAYER_RESIZE_MODE] = it }
             askResumeOrRestart?.let { p[Keys.ASK_RESUME_OR_RESTART] = it }
             autoPlayNextEpisode?.let { p[Keys.AUTO_PLAY_NEXT_EPISODE] = it }
             enableHaptics?.let { p[Keys.ENABLE_HAPTICS] = it }
@@ -277,6 +288,8 @@ class PreferencesStore(private val context: Context) {
         subtitleMode: String? = null,
         subtitleSizeScale: Float? = null,
         subtitleBackground: String? = null,
+        subtitleColor: String? = null,
+        subtitleFont: String? = null,
     ) {
         context.velvetDataStore.edit { p ->
             preferredAudioLang?.let { p[Keys.PREFERRED_AUDIO_LANG] = it }
@@ -285,6 +298,8 @@ class PreferencesStore(private val context: Context) {
             subtitleMode?.let { p[Keys.SUBTITLE_MODE] = it }
             subtitleSizeScale?.let { p[Keys.SUBTITLE_SIZE_SCALE] = it }
             subtitleBackground?.let { p[Keys.SUBTITLE_BACKGROUND] = it }
+            subtitleColor?.let { p[Keys.SUBTITLE_COLOR] = it }
+            subtitleFont?.let { p[Keys.SUBTITLE_FONT] = it }
         }
     }
 

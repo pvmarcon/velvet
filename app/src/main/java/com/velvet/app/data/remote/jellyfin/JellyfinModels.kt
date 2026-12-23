@@ -255,12 +255,22 @@ data class MediaStream(
     @SerialName("VideoRange") val videoRange: String? = null,
 ) {
     val friendlyLabel: String
-        get() = displayTitle?.takeIf { it.isNotBlank() }
-            ?: listOfNotNull(
-                title?.takeIf { it.isNotBlank() },
-                language?.uppercase(),
-                codec?.uppercase(),
-            ).joinToString(" • ").ifBlank { "Faixa #$index" }
+        get() {
+            val base = displayTitle?.takeIf { it.isNotBlank() }
+                ?: listOfNotNull(
+                    title?.takeIf { it.isNotBlank() },
+                    language?.uppercase(),
+                    codec?.uppercase(),
+                ).joinToString(" • ").ifBlank { "Faixa #$index" }
+            if (!isForced) return base
+            val hasForcedTag = base.contains("forçad", ignoreCase = true) ||
+                base.contains("forced", ignoreCase = true)
+            return if (hasForcedTag) {
+                base.replace(Regex("""\[?forced\]?|\(forced\)""", RegexOption.IGNORE_CASE), "[Forçada]")
+            } else {
+                "$base [Forçada]"
+            }
+        }
 }
 
 @Serializable

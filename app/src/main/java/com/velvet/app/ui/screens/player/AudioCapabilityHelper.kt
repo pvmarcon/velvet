@@ -81,21 +81,69 @@ object AudioCapabilityHelper {
         if (requestedIndex != null) {
             return subStreams.firstOrNull { it.index == requestedIndex }
         }
+        val fullSubs = subStreams.filter { !it.isForced }
+        val forcedSubs = subStreams.filter { it.isForced }
+        val defaultIdx = source?.defaultSubtitleStreamIndex
+
+        fun pickBestFullForLang(): MediaStream? {
+            val langFull = fullSubs.filter { matchesLanguage(it.language, preferredLanguage) }
+            if (langFull.isEmpty()) return null
+            return langFull.firstOrNull { it.isExternal }
+                ?: langFull.firstOrNull { it.index == defaultIdx }
+                ?: langFull.firstOrNull { it.isDefault }
+                ?: langFull.first()
+        }
+
         return when (mode) {
-            "forced" -> subStreams.firstOrNull { it.isForced && matchesLanguage(it.language, preferredLanguage) }
-                ?: subStreams.firstOrNull { it.isForced }
-            "always" -> subStreams.firstOrNull { matchesLanguage(it.language, preferredLanguage) }
-                ?: subStreams.firstOrNull { it.isDefault }
+            "forced" -> forcedSubs.firstOrNull { matchesLanguage(it.language, preferredLanguage) }
+                ?: forcedSubs.firstOrNull()
+            "always" -> pickBestFullForLang()
+                ?: forcedSubs.firstOrNull { matchesLanguage(it.language, preferredLanguage) }
+                ?: fullSubs.firstOrNull { it.isDefault }
+                ?: fullSubs.firstOrNull()
                 ?: subStreams.first()
             else -> {
-                val defaultIdx = source?.defaultSubtitleStreamIndex
-                if (defaultIdx != null) {
-                    subStreams.firstOrNull { it.index == defaultIdx }
-                } else {
-                    subStreams.firstOrNull { matchesLanguage(it.language, preferredLanguage) && (it.isDefault || it.isForced) }
-                        ?: subStreams.firstOrNull { matchesLanguage(it.language, preferredLanguage) }
-                }
+                pickBestFullForLang()
+                    ?: defaultIdx?.let { idx -> fullSubs.firstOrNull { it.index == idx } }
+                    ?: defaultIdx?.let { idx -> subStreams.firstOrNull { it.index == idx } }
+                    ?: forcedSubs.firstOrNull { matchesLanguage(it.language, preferredLanguage) }
             }
+        }
+    }
+
+    /**
+     * Maps a Jellyfin embedded subtitle [MediaStream] to its 0-based ordinal among embedded
+     * (`isExternal == false`) subtitle streams only, so external sidecars and audio tracks
+     * never shift the ExoPlayer internal track index. Returns -1 for external subtitles.
+     */
+    fun embeddedSubtitleOrdinal(
+        stream: MediaStream,
+        allSubStreams: List<MediaStream>,
+    ): Int {
+        if (stream.isExternal) return -1
+        return allSubStreams
+            .filter { it.type == "Subtitle" && !it.isExternal }
+            .indexOfFirst { it.index == stream.index }
+    }
+
+    /**
+     * Returns only the subtitle streams that should be attached as HTTP sidecars.
+     * In Direct Play, ONLY external subtitles (`isExternal == true`) are loaded via HTTP so
+     * Jellyfin never runs FFmpeg to extract embedded MKV subtitle tracks.
+     * In HLS transcode (where the container subtitles aren't present in the .ts segments),
+     * external subtitles plus at most the single currently selected non-bitmap embedded track
+     * are attached.
+     */
+    fun sidecarSubtitleStreams(
+        allStreams: List<MediaStream>,
+        useDirectPlay: Boolean,
+        selectedSubIndex: Int?,
+        isBitmapCodec: (String?) -> Boolean,
+    ): List<MediaStream> {
+        return allStreams.filter { sub ->
+            if (sub.type != "Subtitle" || isBitmapCodec(sub.codec)) return@filter false
+            if (sub.isExternal) return@filter true
+            !useDirectPlay && selectedSubIndex != null && sub.index == selectedSubIndex
         }
     }
 

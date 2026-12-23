@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -97,6 +98,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -187,6 +190,7 @@ fun PlayerScreen(
     var manualOrientation by remember { mutableStateOf<String?>(null) }
     var resizeMode by remember(settings.playerResizeMode) { mutableStateOf(settings.playerResizeMode) }
     var hudToastJob by remember { mutableStateOf<Job?>(null) }
+    var currentCues by remember { mutableStateOf<List<Cue>>(emptyList()) }
 
     fun flashHud(message: String) {
         hudToastJob?.cancel()
@@ -451,27 +455,31 @@ fun PlayerScreen(
             )
         }
 
-        // Attach WebVTT sidecar tracks for ALL non-bitmap subtitles (both embedded MKV SRT/ASS & external files)
-        val subtitleConfigs = source?.mediaStreams
-            .orEmpty()
-            .filter { it.type == "Subtitle" && !JellyfinUrlBuilder.isBitmapSubtitleCodec(it.codec) }
-            .map { sub ->
-                val url = JellyfinUrlBuilder.subtitleUrl(
-                    serverUrl = session.serverUrl,
-                    itemId = currentItemId,
-                    mediaSourceId = source?.id ?: currentItemId,
-                    stream = sub,
-                    accessToken = session.accessToken,
-                )
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
-                    .setId("velvet_sub_${sub.index}")
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLanguage(sub.language)
-                    .setLabel(sub.friendlyLabel)
-                    .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
-                    .setSelectionFlags(if (sub.index == effectiveSubIdx) C.SELECTION_FLAG_DEFAULT else 0)
-                    .build()
-            }
+        // In Direct Play, attach HTTP sidecars ONLY for external subtitles (isExternal == true).
+        // Embedded MKV/MP4 subtitles are decoded directly by ExoPlayer in 0 ms with ZERO server FFmpeg extraction!
+        val sidecarStreams = AudioCapabilityHelper.sidecarSubtitleStreams(
+            allStreams = source?.mediaStreams.orEmpty(),
+            useDirectPlay = useDirect,
+            selectedSubIndex = effectiveSubIdx,
+            isBitmapCodec = JellyfinUrlBuilder::isBitmapSubtitleCodec,
+        )
+        val subtitleConfigs = sidecarStreams.map { sub ->
+            val url = JellyfinUrlBuilder.subtitleUrl(
+                serverUrl = session.serverUrl,
+                itemId = currentItemId,
+                mediaSourceId = source?.id ?: currentItemId,
+                stream = sub,
+                accessToken = session.accessToken,
+            )
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+                .setId("velvet_sub_${sub.index}")
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(sub.language)
+                .setLabel(sub.friendlyLabel)
+                .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
+                .setSelectionFlags(if (sub.index == effectiveSubIdx) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
 
         val mediaItem = MediaItem.Builder()
             .setUri(streamUrl)
@@ -481,6 +489,7 @@ fun PlayerScreen(
             }
             .build()
 
+        currentCues = emptyList()
         val shouldDisableText = effectiveSubIdx == null || effectiveSubIdx == -1 || hlsBurnSubIdx != null
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
@@ -518,6 +527,10 @@ fun PlayerScreen(
     // Apply preferred audio & subtitle tracks + silent-audio safety fallback + auto-play next episode
     DisposableEffect(exoPlayer, settings.autoPlayNextEpisode) {
         val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                currentCues = cueGroup.cues
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
@@ -802,71 +815,89 @@ fun PlayerScreen(
                     player = exoPlayer
                     useController = false
                     keepScreenOn = true
+                    subtitleView?.visibility = View.GONE
                 }
             },
             update = { view ->
                 view.player = exoPlayer
+                view.subtitleView?.visibility = View.GONE
                 view.resizeMode = when (resizeMode) {
                     "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                     else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
-                view.subtitleView?.let { subView ->
-                    subView.setApplyEmbeddedStyles(false)
-                    subView.setApplyEmbeddedFontSizes(false)
-                    subView.setBottomPaddingFraction(0.08f)
-                    subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
-
-                    val fgColor = when (settings.subtitleColor) {
-                        "white" -> AndroidColor.parseColor("#FFF5F5F5")
-                        "amber" -> AndroidColor.parseColor("#FFF59E0B")
-                        "cyan" -> AndroidColor.parseColor("#FF67E8F9")
-                        else -> AndroidColor.parseColor("#FFF5D042") // Classic Cinema Yellow
-                    }
-                    val typeface = when (settings.subtitleFont) {
-                        "serif" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
-                        "sans" -> Typeface.SANS_SERIF
-                        "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                        else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) // Cinema Bold
-                    }
-                    val style = when (settings.subtitleBackground) {
-                        "box" -> CaptionStyleCompat(
-                            fgColor,
-                            AndroidColor.argb(180, 0, 0, 0),
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_NONE,
-                            AndroidColor.TRANSPARENT,
-                            typeface,
-                        )
-                        "shadow" -> CaptionStyleCompat(
-                            fgColor,
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                            AndroidColor.BLACK,
-                            typeface,
-                        )
-                        "none" -> CaptionStyleCompat(
-                            fgColor,
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_NONE,
-                            AndroidColor.TRANSPARENT,
-                            typeface,
-                        )
-                        else -> CaptionStyleCompat(
-                            fgColor,
-                            AndroidColor.TRANSPARENT,
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                            AndroidColor.BLACK,
-                            typeface,
-                        )
-                    }
-                    subView.setStyle(style)
-                }
             },
             modifier = Modifier.fillMaxSize(),
+        )
+
+        // Viewport-locked SubtitleView so changing resizeMode (Original / Preencher / Esticar)
+        // never clips or pushes subtitles outside the visible screen bounds.
+        AndroidView(
+            factory = { ctx ->
+                SubtitleView(ctx).apply {
+                    setApplyEmbeddedStyles(false)
+                    setApplyEmbeddedFontSizes(false)
+                    setBottomPaddingFraction(0.08f)
+                }
+            },
+            update = { subView ->
+                subView.setApplyEmbeddedStyles(false)
+                subView.setApplyEmbeddedFontSizes(false)
+                subView.setBottomPaddingFraction(0.08f)
+                subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
+
+                val fgColor = when (settings.subtitleColor) {
+                    "white" -> AndroidColor.parseColor("#FFF5F5F5")
+                    "amber" -> AndroidColor.parseColor("#FFF59E0B")
+                    "cyan" -> AndroidColor.parseColor("#FF67E8F9")
+                    else -> AndroidColor.parseColor("#FFF5D042") // Classic Cinema Yellow
+                }
+                val typeface = when (settings.subtitleFont) {
+                    "serif" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                    "sans" -> Typeface.SANS_SERIF
+                    "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) // Cinema Bold
+                }
+                val style = when (settings.subtitleBackground) {
+                    "box" -> CaptionStyleCompat(
+                        fgColor,
+                        AndroidColor.argb(180, 0, 0, 0),
+                        AndroidColor.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_NONE,
+                        AndroidColor.TRANSPARENT,
+                        typeface,
+                    )
+                    "shadow" -> CaptionStyleCompat(
+                        fgColor,
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                        AndroidColor.BLACK,
+                        typeface,
+                    )
+                    "none" -> CaptionStyleCompat(
+                        fgColor,
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_NONE,
+                        AndroidColor.TRANSPARENT,
+                        typeface,
+                    )
+                    else -> CaptionStyleCompat(
+                        fgColor,
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                        AndroidColor.BLACK,
+                        typeface,
+                    )
+                }
+                subView.setStyle(style)
+                subView.setCues(currentCues)
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
         )
 
         // Minimal Gesture HUD Pill
@@ -1145,67 +1176,98 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = formatDuration(positionMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textPrimary,
-                        )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // Toggle Screen Orientation (Landscape <-> Portrait)
+                            Text(
+                                text = formatDuration(positionMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textPrimary,
+                            )
+                            Text(
+                                text = "/",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                            Text(
+                                text = formatDuration(durationMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!isOffline) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable {
+                                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                            scope.launch { startStream(forceHls = !isHlsFallback) }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = if (isHlsFallback) "DIRECT" else "HLS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                }
+                            }
+
+                            // Toggle Screen Orientation (Landscape <-> Portrait) — icon-only in bottom-right
                             val isCurrentlyLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0x8C0A0A0D))
-                                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x990A0A0D))
+                                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(6.dp))
                                     .clickable {
                                         triggerHaptic()
                                         val next = if (isCurrentlyLandscape) "portrait" else "landscape"
                                         manualOrientation = next
                                         flashHud(if (next == "landscape") "ORIENTAÇÃO  ·  PAISAGEM" else "ORIENTAÇÃO  ·  RETRATO")
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ScreenRotation,
-                                    contentDescription = "Alternar orientação",
+                                    contentDescription = if (isCurrentlyLandscape) "Modo retrato" else "Modo paisagem",
                                     tint = palette.textPrimary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = if (isCurrentlyLandscape) "RETRATO" else "PAISAGEM",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
+                                    modifier = Modifier.size(21.dp),
                                 )
                             }
 
-                            // Toggle Fullscreen Aspect Ratio (Original with black bars <-> Fill/Crop removing black bars <-> Stretch)
-                            val resizeLabel = when (resizeMode) {
-                                "zoom" -> "PREENCHER"
-                                "fill" -> "ESTICAR"
-                                else -> "ORIGINAL"
-                            }
+                            // Toggle Fullscreen Aspect Ratio (Original <-> Fill/Crop <-> Stretch) — icon-only in bottom-right
                             val resizeIcon = when (resizeMode) {
                                 "zoom" -> Icons.Rounded.Fullscreen
                                 "fill" -> Icons.Rounded.AspectRatio
                                 else -> Icons.Rounded.FitScreen
                             }
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(
-                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.22f)
-                                        else Color(0x8C0A0A0D),
+                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.24f)
+                                        else Color(0x990A0A0D),
                                     )
                                     .border(
                                         0.5.dp,
-                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
-                                        RoundedCornerShape(4.dp),
+                                        if (resizeMode != "fit") palette.accent.copy(alpha = 0.72f) else palette.glassBorder,
+                                        RoundedCornerShape(6.dp),
                                     )
                                     .clickable {
                                         triggerHaptic()
@@ -1224,55 +1286,17 @@ fun PlayerScreen(
                                         scope.launch {
                                             preferencesStore.updatePlaybackSettings(playerResizeMode = next)
                                         }
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = resizeIcon,
                                     contentDescription = "Formato da tela",
                                     tint = if (resizeMode != "fit") palette.accent else palette.textPrimary,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(21.dp),
                                 )
-                                Text(
-                                    text = resizeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (resizeMode != "fit") palette.textPrimary else palette.textSecondary,
-                                )
-                            }
-
-                            if (!isOffline) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .clickable {
-                                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                                            scope.launch { startStream(forceHls = !isHlsFallback) }
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Tune,
-                                        contentDescription = null,
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = if (isHlsFallback) "DIRECT" else "HLS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textSecondary,
-                                    )
-                                }
                             }
                         }
-                        Text(
-                            text = formatDuration(durationMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                        )
                     }
                 }
             }
@@ -1347,6 +1371,7 @@ fun PlayerScreen(
                                 onClick = {
                                     selectedSubIndex = -1
                                     appliedInitialSubtitle = true
+                                    currentCues = emptyList()
                                     exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                                         .buildUpon()
                                         .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -1363,9 +1388,10 @@ fun PlayerScreen(
                                 onClick = {
                                     selectedSubIndex = stream.index
                                     appliedInitialSubtitle = true
+                                    currentCues = emptyList()
                                     showTracksSheet = false
                                     val selected = selectExoTextTrack(exoPlayer, stream, subStreams)
-                                    if (!selected && isHlsFallback && JellyfinUrlBuilder.isBitmapSubtitleCodec(stream.codec)) {
+                                    if (!selected && isHlsFallback) {
                                         positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                                         scope.launch {
                                             startStream(forceHls = true, audioIdx = selectedAudioIndex, subIdx = stream.index)
@@ -1450,9 +1476,15 @@ private fun selectExoTextTrack(
         return true
     }
 
+    fun isSidecarGroup(group: Tracks.Group): Boolean {
+        return (0 until group.length).any { idx ->
+            group.getTrackFormat(idx).id?.contains("velvet_sub_") == true
+        }
+    }
+
     val targetId = "velvet_sub_${stream.index}"
 
-    // 1. Exact match by our custom WebVTT sidecar ID (MergingMediaSource may prefix with "<period>:")
+    // 1. Exact match by our custom WebVTT sidecar ID (external subtitles & HLS single-track sidecars)
     for (group in textGroups) {
         for (i in 0 until group.length) {
             val id = group.getTrackFormat(i).id
@@ -1462,34 +1494,25 @@ private fun selectExoTextTrack(
         }
     }
 
-    // 2. Exact match by label
-    for (group in textGroups) {
+    // External subtitles must only match their sidecar track — never fall back to an embedded track.
+    if (stream.isExternal) return false
+
+    // 2. Embedded container track: map strictly by 0-based ordinal among embedded (isExternal == false)
+    // subtitles only, excluding sidecar groups so external .srt files or audio streams never shift indices!
+    val embeddedGroups = textGroups.filterNot(::isSidecarGroup)
+    val embeddedOrdinal = AudioCapabilityHelper.embeddedSubtitleOrdinal(stream, allSubStreams)
+    if (embeddedOrdinal in embeddedGroups.indices && embeddedGroups[embeddedOrdinal].length > 0) {
+        return applyOverride(embeddedGroups[embeddedOrdinal], 0)
+    }
+
+    // 3. Fallback on embedded groups by exact label
+    for (group in embeddedGroups) {
         for (i in 0 until group.length) {
             val format = group.getTrackFormat(i)
-            if (format.label == stream.friendlyLabel) {
+            if (format.label == stream.friendlyLabel || (!stream.title.isNullOrBlank() && format.label == stream.title)) {
                 return applyOverride(group, i)
             }
         }
-    }
-
-    // 3. Language equivalence match (por/pt, eng/en, spa/es, etc.)
-    if (!stream.language.isNullOrBlank()) {
-        for (group in textGroups) {
-            for (i in 0 until group.length) {
-                val format = group.getTrackFormat(i)
-                if (format.language.equals(stream.language, ignoreCase = true) ||
-                    AudioCapabilityHelper.matchesLanguage(format.language, stream.language)
-                ) {
-                    return applyOverride(group, i)
-                }
-            }
-        }
-    }
-
-    // 4. Ordinal fallback (useful for embedded bitmap PGS/VobSub or unlabeled tracks)
-    val ordinal = allSubStreams.indexOfFirst { it.index == stream.index }
-    if (ordinal in textGroups.indices && textGroups[ordinal].length > 0) {
-        return applyOverride(textGroups[ordinal], 0)
     }
 
     return false

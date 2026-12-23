@@ -127,4 +127,68 @@ class AudioAndUpdateTest {
         assertEquals(1.05f, defaults.subtitleSizeScale, 0.001f)
         assertEquals("fit", defaults.playerResizeMode)
     }
+
+    @Test
+    fun `subtitle auto-selection prioritizes full non-forced track and formats forced label`() {
+        // Mirrors real MKV layout: idx=3 is PT-BR Forced (marked default), idx=4 is PT-BR Full, idx=5 is Czech
+        val source = MediaSourceInfo(
+            id = "ms_home_alone",
+            defaultSubtitleStreamIndex = 3,
+            mediaStreams = listOf(
+                MediaStream(index = 0, type = "Video", codec = "h264"),
+                MediaStream(index = 1, type = "Audio", codec = "ac3", language = "eng"),
+                MediaStream(index = 2, type = "Audio", codec = "ac3", language = "por"),
+                MediaStream(index = 3, type = "Subtitle", codec = "subrip", language = "por", displayTitle = "Portuguese (Brazil)", isDefault = true, isForced = true),
+                MediaStream(index = 4, type = "Subtitle", codec = "subrip", language = "por", displayTitle = "Portuguese (Brazil)", isForced = false),
+                MediaStream(index = 5, type = "Subtitle", codec = "subrip", language = "ces", displayTitle = "Czech", isForced = false),
+            ),
+        )
+
+        // Default and Always modes MUST pick idx=4 (full), NOT idx=3 (forced)
+        assertEquals(4, AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "default")?.index)
+        assertEquals(4, AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "always")?.index)
+        // Forced mode explicitly picks idx=3
+        assertEquals(3, AudioCapabilityHelper.resolveSubtitleStream(source, null, preferredLanguage = "por", mode = "forced")?.index)
+
+        // Forced label clearly shows [Forçada]
+        assertEquals("Portuguese (Brazil) [Forçada]", source.mediaStreams[3].friendlyLabel)
+        assertEquals("Portuguese (Brazil)", source.mediaStreams[4].friendlyLabel)
+    }
+
+    @Test
+    fun `direct play only attaches external sidecars and embedded ordinal ignores external tracks`() {
+        // Mirrors Rio (2011): idx=0 external .srt, idx=1 video, idx=2..3 audio, idx=4..5 embedded MKV subs
+        val streams = listOf(
+            MediaStream(index = 0, type = "Subtitle", codec = "srt", language = "por", isExternal = true),
+            MediaStream(index = 1, type = "Video", codec = "h264"),
+            MediaStream(index = 2, type = "Audio", codec = "dts", language = "eng"),
+            MediaStream(index = 3, type = "Audio", codec = "ac3", language = "por"),
+            MediaStream(index = 4, type = "Subtitle", codec = "subrip", language = "por", isExternal = false),
+            MediaStream(index = 5, type = "Subtitle", codec = "subrip", language = "eng", isExternal = false),
+        )
+
+        // Direct Play: ONLY external subtitle idx=0 gets an HTTP sidecar (0 embedded FFmpeg extraction!)
+        val directSidecars = AudioCapabilityHelper.sidecarSubtitleStreams(
+            allStreams = streams,
+            useDirectPlay = true,
+            selectedSubIndex = 4,
+            isBitmapCodec = { false },
+        )
+        assertEquals(listOf(0), directSidecars.map { it.index })
+
+        // HLS: external idx=0 + ONLY the single selected embedded subtitle idx=4 (never idx=5!)
+        val hlsSidecars = AudioCapabilityHelper.sidecarSubtitleStreams(
+            allStreams = streams,
+            useDirectPlay = false,
+            selectedSubIndex = 4,
+            isBitmapCodec = { false },
+        )
+        assertEquals(listOf(0, 4), hlsSidecars.map { it.index })
+
+        // Embedded ordinal mapping: external returns -1, first embedded (idx=4) returns 0, second (idx=5) returns 1
+        val subStreams = streams.filter { it.type == "Subtitle" }
+        assertEquals(-1, AudioCapabilityHelper.embeddedSubtitleOrdinal(streams[0], subStreams))
+        assertEquals(0, AudioCapabilityHelper.embeddedSubtitleOrdinal(streams[4], subStreams))
+        assertEquals(1, AudioCapabilityHelper.embeddedSubtitleOrdinal(streams[5], subStreams))
+    }
 }

@@ -90,4 +90,103 @@ class JellyseerrClientTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `jellyseerr request queue resolves Na fila, Download em andamento with progress & ETA, and Concluído`() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "results": [
+                    {
+                      "id": 101,
+                      "status": 2,
+                      "type": "movie",
+                      "is4k": false,
+                      "media": {
+                        "id": 1,
+                        "tmdbId": 550,
+                        "status": 3,
+                        "mediaType": "movie",
+                        "downloadStatus": [
+                          {
+                            "size": 4000000000,
+                            "sizeLeft": 1500000000,
+                            "status": "downloading",
+                            "timeLeft": "00:14:22",
+                            "title": "Fight Club (1999)"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "id": 102,
+                      "status": 2,
+                      "type": "movie",
+                      "is4k": false,
+                      "media": {
+                        "id": 2,
+                        "tmdbId": 603,
+                        "status": 2,
+                        "mediaType": "movie",
+                        "downloadStatus": []
+                      }
+                    },
+                    {
+                      "id": 103,
+                      "status": 2,
+                      "type": "movie",
+                      "is4k": false,
+                      "media": {
+                        "id": 3,
+                        "tmdbId": 680,
+                        "status": 5,
+                        "mediaType": "movie",
+                        "downloadStatus": []
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+        server.start()
+        try {
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .client(OkHttpClient())
+                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+                .build()
+                .create(JellyseerrApi::class.java)
+
+            val reqs = api.getRequests().results
+            assertEquals(3, reqs.size)
+
+            // Downloading
+            assertEquals("Download em andamento", reqs[0].resolveQueueState().label)
+            assertEquals(0.625f, reqs[0].resolveProgressFraction()!!, 0.001f)
+            assertEquals("~14 min restantes", reqs[0].resolveEtaLabel())
+
+            // Queued
+            assertEquals("Na fila", reqs[1].resolveQueueState().label)
+            assertEquals(0f, reqs[1].resolveProgressFraction()!!, 0.001f)
+
+            // Completed
+            assertEquals("Concluído", reqs[2].resolveQueueState().label)
+            assertEquals(1f, reqs[2].resolveProgressFraction()!!, 0.001f)
+
+            // ETA formatter edge cases
+            assertEquals(
+                "~1h 25min restantes",
+                com.velvet.app.data.remote.jellyseerr.JellyseerrDownloadFormatter.formatEta("01:25:10", null),
+            )
+            assertEquals(
+                "~1d 2h restantes",
+                com.velvet.app.data.remote.jellyseerr.JellyseerrDownloadFormatter.formatEta("1.02:15:00", null),
+            )
+        } finally {
+            server.shutdown()
+        }
+    }
 }

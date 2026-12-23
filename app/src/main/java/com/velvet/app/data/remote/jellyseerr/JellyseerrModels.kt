@@ -83,11 +83,108 @@ data class JellyseerrMediaItem(
 }
 
 @Serializable
+data class JellyseerrDownloadStatus(
+    val externalId: Int? = null,
+    val mediaType: String? = null,
+    val size: Double = 0.0,
+    val sizeLeft: Double = 0.0,
+    val status: String = "",
+    val timeLeft: String? = null,
+    val estimatedCompletionTime: String? = null,
+    val title: String? = null,
+) {
+    val progressFraction: Float
+        get() = when {
+            size > 0.0 -> ((size - sizeLeft) / size).toFloat().coerceIn(0f, 1f)
+            status.equals("completed", ignoreCase = true) -> 1f
+            else -> 0f
+        }
+}
+
+enum class QueueDownloadState(val label: String, val sortPriority: Int) {
+    DOWNLOADING("Download em andamento", 0),
+    QUEUED("Na fila", 1),
+    COMPLETED("Concluído", 2),
+}
+
+object JellyseerrDownloadFormatter {
+    fun formatEta(
+        timeLeft: String?,
+        estimatedCompletionTime: String?,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): String? {
+        parseTimeLeftSeconds(timeLeft)?.let { secs ->
+            if (secs > 0L) return formatSeconds(secs)
+        }
+        if (!estimatedCompletionTime.isNullOrBlank()) {
+            val targetMs = runCatching {
+                java.time.Instant.parse(estimatedCompletionTime.trim()).toEpochMilli()
+            }.getOrNull()
+            if (targetMs != null) {
+                val diffSec = ((targetMs - nowEpochMs) / 1000L).coerceAtLeast(0L)
+                if (diffSec > 0L) return formatSeconds(diffSec)
+            }
+        }
+        return null
+    }
+
+    fun parseTimeLeftSeconds(raw: String?): Long? {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        // Supports "HH:MM:SS" and "d.HH:MM:SS" (Radarr/Sonarr/qBittorrent format)
+        val dayParts = clean.split(".")
+        val days: Long
+        val hmsPart: String
+        if (dayParts.size == 2 && !dayParts[0].contains(":")) {
+            days = dayParts[0].toLongOrNull() ?: return null
+            hmsPart = dayParts[1]
+        } else {
+            days = 0L
+            hmsPart = clean.substringBefore(".")
+        }
+        val parts = hmsPart.split(":")
+        if (parts.size != 3) return null
+        val h = parts[0].toLongOrNull() ?: return null
+        val m = parts[1].toLongOrNull() ?: return null
+        val s = parts[2].toLongOrNull() ?: return null
+        return days * 86_400L + h * 3_600L + m * 60L + s
+    }
+
+    private fun formatSeconds(totalSeconds: Long): String {
+        val days = totalSeconds / 86_400L
+        val hours = (totalSeconds % 86_400L) / 3_600L
+        val mins = (totalSeconds % 3_600L) / 60L
+        val secs = totalSeconds % 60L
+        return when {
+            days > 0L -> if (hours > 0L) "~${days}d ${hours}h restantes" else "~${days}d restantes"
+            hours > 0L -> if (mins > 0L) "~${hours}h ${mins}min restantes" else "~${hours}h restantes"
+            mins > 0L -> "~${mins} min restantes"
+            else -> "~${secs}s restantes"
+        }
+    }
+
+    fun formatSizeProgress(size: Double, sizeLeft: Double): String? {
+        if (size <= 0.0) return null
+        val downloaded = (size - sizeLeft).coerceIn(0.0, size)
+        return "${formatBytes(downloaded)} / ${formatBytes(size)}"
+    }
+
+    private fun formatBytes(bytes: Double): String {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        if (gb >= 1.0) return String.format(java.util.Locale.US, "%.1f GB", gb)
+        val mb = bytes / (1024.0 * 1024.0)
+        return String.format(java.util.Locale.US, "%.0f MB", mb.coerceAtLeast(0.0))
+    }
+}
+
+@Serializable
 data class JellyseerrMediaInfo(
     val id: Int? = null,
     val tmdbId: Int? = null,
     val status: Int? = null, // 1=UNKNOWN, 2=PENDING, 3=PROCESSING, 4=PARTIALLY_AVAILABLE, 5=AVAILABLE
     val status4k: Int? = null,
+    val downloadStatus: List<JellyseerrDownloadStatus> = emptyList(),
+    val downloadStatus4k: List<JellyseerrDownloadStatus> = emptyList(),
 ) {
     val statusLabel: String?
         get() = when (status) {
@@ -180,13 +277,70 @@ data class JellyseerrRequestRecord(
 ) {
     val statusBadge: String
         get() = when {
-            media?.status == 5 -> "Disponível"
-            media?.status == 4 -> "Parcial"
-            media?.status == 3 -> "Processando"
-            status == 2 -> "Aprovado"
             status == 3 -> "Recusado"
-            else -> "Pendente"
+            else -> resolveQueueState().label
         }
+
+    fun resolveActiveDownload(detail: JellyseerrMediaDetail? = null): JellyseerrDownloadStatus? {
+        val primaryList = if (is4k) {
+            media?.downloadStatus4k.orEmpty().ifEmpty { detail?.mediaInfo?.downloadStatus4k.orEmpty() }
+        } else {
+            media?.downloadStatus.orEmpty().ifEmpty { detail?.mediaInfo?.downloadStatus.orEmpty() }
+        }
+        val fallbackList = if (primaryList.isNotEmpty()) {
+            primaryList
+        } else {
+            media?.downloadStatus.orEmpty()
+                .ifEmpty { media?.downloadStatus4k.orEmpty() }
+                .ifEmpty { detail?.mediaInfo?.downloadStatus.orEmpty() }
+                .ifEmpty { detail?.mediaInfo?.downloadStatus4k.orEmpty() }
+        }
+        return fallbackList.firstOrNull {
+            it.status.equals("downloading", ignoreCase = true) ||
+                it.status.equals("importing", ignoreCase = true) ||
+                (it.size > 0.0 && it.sizeLeft > 0.0 && it.sizeLeft < it.size)
+        } ?: fallbackList.firstOrNull()
+    }
+
+    fun resolveQueueState(detail: JellyseerrMediaDetail? = null): QueueDownloadState {
+        val mediaStatus = if (is4k) {
+            media?.status4k ?: detail?.mediaInfo?.status4k ?: media?.status ?: detail?.mediaInfo?.status
+        } else {
+            media?.status ?: detail?.mediaInfo?.status
+        }
+        if (mediaStatus == 5) return QueueDownloadState.COMPLETED
+
+        val dl = resolveActiveDownload(detail)
+        if (dl != null) {
+            val st = dl.status.lowercase()
+            if (st == "completed" || (dl.size > 0.0 && dl.sizeLeft <= 0.0)) {
+                return QueueDownloadState.COMPLETED
+            }
+            val isQueuedStatus = st in setOf("queued", "delay", "paused", "warning")
+            val hasStartedBytes = dl.size > 0.0 && dl.sizeLeft < dl.size
+            if (st == "downloading" || st == "importing" || (!isQueuedStatus && (hasStartedBytes || !dl.timeLeft.isNullOrBlank()))) {
+                return QueueDownloadState.DOWNLOADING
+            }
+        }
+        return QueueDownloadState.QUEUED
+    }
+
+    fun resolveProgressFraction(detail: JellyseerrMediaDetail? = null): Float? {
+        return when (resolveQueueState(detail)) {
+            QueueDownloadState.COMPLETED -> 1f
+            QueueDownloadState.QUEUED -> 0f
+            QueueDownloadState.DOWNLOADING -> {
+                val dl = resolveActiveDownload(detail)
+                if (dl != null && dl.size > 0.0) dl.progressFraction else null
+            }
+        }
+    }
+
+    fun resolveEtaLabel(detail: JellyseerrMediaDetail? = null, nowEpochMs: Long = System.currentTimeMillis()): String? {
+        if (resolveQueueState(detail) != QueueDownloadState.DOWNLOADING) return null
+        val dl = resolveActiveDownload(detail) ?: return null
+        return JellyseerrDownloadFormatter.formatEta(dl.timeLeft, dl.estimatedCompletionTime, nowEpochMs)
+    }
 }
 
 @Serializable
@@ -194,6 +348,9 @@ data class JellyseerrRequestMedia(
     val id: Int = 0,
     val tmdbId: Int = 0,
     val status: Int = 1,
+    val status4k: Int? = null,
     val mediaType: String = "movie",
     @SerialName("externalServiceSlug") val slug: String? = null,
+    val downloadStatus: List<JellyseerrDownloadStatus> = emptyList(),
+    val downloadStatus4k: List<JellyseerrDownloadStatus> = emptyList(),
 )

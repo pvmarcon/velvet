@@ -39,11 +39,13 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -69,9 +71,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.velvet.app.data.local.PreferencesStore
+import com.velvet.app.data.remote.jellyseerr.JellyseerrDownloadFormatter
 import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaDetail
 import com.velvet.app.data.remote.jellyseerr.JellyseerrMediaItem
 import com.velvet.app.data.remote.jellyseerr.JellyseerrRequestRecord
+import com.velvet.app.data.remote.jellyseerr.QueueDownloadState
 import com.velvet.app.data.repository.JellyseerrDiscoverData
 import com.velvet.app.data.repository.JellyseerrRepository
 import com.velvet.app.ui.components.AmbientOledBackdrop
@@ -96,6 +100,7 @@ private enum class JellyseerrAuthMode(val label: String) {
 
 private enum class JellyseerrTab(val label: String) {
     DISCOVER("Descobrir"),
+    QUEUE("Na fila"),
     REQUESTS("Pedidos"),
 }
 
@@ -130,6 +135,7 @@ fun JellyseerrScreen(
 
     val discover by jellyseerrRepository.cachedDiscover.collectAsState()
     val requests by jellyseerrRepository.cachedRequests.collectAsState()
+    val requestDetails by jellyseerrRepository.cachedRequestDetails.collectAsState()
     var isLoading by remember { mutableStateOf(discover == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var bannerMessage by remember { mutableStateOf<String?>(null) }
@@ -174,6 +180,17 @@ fun JellyseerrScreen(
             loadAll()
         } else if (discover != null) {
             isLoading = false
+        }
+    }
+
+    // Live polling of qBittorrent download progress & ETA while viewing Na fila / Pedidos
+    LaunchedEffect(activeTab) {
+        if (activeTab == JellyseerrTab.QUEUE || activeTab == JellyseerrTab.REQUESTS) {
+            jellyseerrRepository.getRequests(refreshActiveDetails = true)
+            while (true) {
+                delay(5000)
+                jellyseerrRepository.getRequests(refreshActiveDetails = true)
+            }
         }
     }
 
@@ -251,17 +268,24 @@ fun JellyseerrScreen(
                 }
 
                 // Tabs + Search
+                val activeQueueCount = requests.count { req ->
+                    val tmdbId = req.media?.tmdbId ?: 0
+                    val mediaType = req.media?.mediaType?.takeIf { it.isNotBlank() } ?: req.type
+                    val detail = requestDetails[JellyseerrRepository.detailKey(mediaType, tmdbId)]
+                    req.status != 3 && req.resolveQueueState(detail) != QueueDownloadState.COMPLETED
+                }
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     JellyseerrTab.entries.forEach { tab ->
+                        val chipLabel = when (tab) {
+                            JellyseerrTab.QUEUE -> if (activeQueueCount > 0) "${tab.label} ($activeQueueCount)" else tab.label
+                            JellyseerrTab.REQUESTS -> if (requests.isNotEmpty()) "${tab.label} (${requests.size})" else tab.label
+                            JellyseerrTab.DISCOVER -> tab.label
+                        }
                         VelvetGlassChip(
-                            label = if (tab == JellyseerrTab.REQUESTS && requests.isNotEmpty()) {
-                                "${tab.label} (${requests.size})"
-                            } else {
-                                tab.label
-                            },
+                            label = chipLabel,
                             selected = activeTab == tab,
                             onClick = { activeTab = tab },
                         )
@@ -404,8 +428,46 @@ fun JellyseerrScreen(
                             item { SkeletonRowSection(cardWidth = 132.dp, cardHeight = 198.dp) }
                         }
                     }
+                } else if (activeTab == JellyseerrTab.QUEUE) {
+                    // Na fila tab: active downloads first, then queued, then recently completed (excluding declined)
+                    val queueItems = requests
+                        .filter { it.status != 3 }
+                        .sortedBy { req ->
+                            val tmdbId = req.media?.tmdbId ?: 0
+                            val mediaType = req.media?.mediaType?.takeIf { it.isNotBlank() } ?: req.type
+                            val detail = requestDetails[JellyseerrRepository.detailKey(mediaType, tmdbId)]
+                            req.resolveQueueState(detail).sortPriority
+                        }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 18.dp,
+                            end = 18.dp,
+                            bottom = if (isWideLayout) 32.dp else 112.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (queueItems.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "Nenhum filme ou série na fila no momento.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                            }
+                        } else {
+                            items(queueItems, key = { "q_${it.id}" }) { req ->
+                                val tmdbId = req.media?.tmdbId ?: 0
+                                val mediaType = req.media?.mediaType?.takeIf { it.isNotBlank() } ?: req.type
+                                val detail = requestDetails[JellyseerrRepository.detailKey(mediaType, tmdbId)]
+                                QueueRequestCard(req = req, detail = detail)
+                            }
+                        }
+                    }
                 } else {
-                    // Requests tab
+                    // Pedidos tab: all requests in chronological order with real title, progress & status
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -425,56 +487,11 @@ fun JellyseerrScreen(
                                 )
                             }
                         } else {
-                            items(requests, key = { it.id }) { req ->
-                                GlassPanel(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(13.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Text(
-                                                text = "${if (req.type == "tv") "Série" else "Filme"} #${req.media?.tmdbId ?: req.id}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = palette.textPrimary,
-                                            )
-                                            Text(
-                                                text = listOfNotNull(
-                                                    req.requestedBy?.bestName?.let { "Pedido por $it" },
-                                                    if (req.is4k) "4K" else "HD",
-                                                ).joinToString(" • "),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textSecondary,
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(
-                                                    availabilityBadgeColor(req.media?.status ?: req.status).copy(alpha = 0.22f),
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    availabilityBadgeColor(req.media?.status ?: req.status),
-                                                    RoundedCornerShape(999.dp),
-                                                )
-                                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        ) {
-                                            Text(
-                                                text = req.statusBadge,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textPrimary,
-                                            )
-                                        }
-                                    }
-                                }
+                            items(requests, key = { "r_${it.id}" }) { req ->
+                                val tmdbId = req.media?.tmdbId ?: 0
+                                val mediaType = req.media?.mediaType?.takeIf { it.isNotBlank() } ?: req.type
+                                val detail = requestDetails[JellyseerrRepository.detailKey(mediaType, tmdbId)]
+                                QueueRequestCard(req = req, detail = detail)
                             }
                         }
                     }
@@ -492,15 +509,38 @@ fun JellyseerrScreen(
                     onConfirm = { is4k, seasons ->
                         scope.launch {
                             isSubmittingRequest = true
+                            val detailSnapshot = selectedDetail
+                            if (detailSnapshot != null) {
+                                jellyseerrRepository.rememberMediaDetail(
+                                    mediaType = target.resolvedMediaType,
+                                    tmdbId = target.id,
+                                    detail = detailSnapshot,
+                                )
+                            } else {
+                                jellyseerrRepository.rememberMediaDetail(
+                                    mediaType = target.resolvedMediaType,
+                                    tmdbId = target.id,
+                                    detail = JellyseerrMediaDetail(
+                                        id = target.id,
+                                        title = target.title,
+                                        name = target.name,
+                                        posterPath = target.posterPath,
+                                        backdropPath = target.backdropPath,
+                                        releaseDate = target.releaseDate,
+                                        firstAirDate = target.firstAirDate,
+                                    ),
+                                )
+                            }
                             jellyseerrRepository.requestMedia(
                                 mediaType = target.resolvedMediaType,
                                 tmdbId = target.id,
                                 is4k = is4k,
                                 seasons = seasons,
                             ).onSuccess {
-                                bannerMessage = "Pedido enviado para \"${target.displayTitle}\"!"
+                                bannerMessage = "\"${target.displayTitle}\" adicionado à fila!"
                                 selectedItem = null
-                                loadAll()
+                                activeTab = JellyseerrTab.QUEUE
+                                jellyseerrRepository.getRequests(refreshActiveDetails = true)
                             }.onFailure {
                                 bannerMessage = "Falha ao enviar pedido: ${it.message}"
                                 selectedItem = null
@@ -509,6 +549,151 @@ fun JellyseerrScreen(
                         }
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRequestCard(
+    req: JellyseerrRequestRecord,
+    detail: JellyseerrMediaDetail?,
+) {
+    val palette = VelvetColors.current
+    val queueState = req.resolveQueueState(detail)
+    val activeDownload = req.resolveActiveDownload(detail)
+    val progress = req.resolveProgressFraction(detail)
+    val etaLabel = req.resolveEtaLabel(detail)
+    val sizeLabel = activeDownload?.let {
+        JellyseerrDownloadFormatter.formatSizeProgress(it.size, it.sizeLeft)
+    }
+
+    val statusLabel = if (req.status == 3) "Recusado" else queueState.label
+    val statusColor = when {
+        req.status == 3 -> palette.badgeError
+        queueState == QueueDownloadState.COMPLETED -> palette.badgeSuccess
+        queueState == QueueDownloadState.DOWNLOADING -> palette.accent
+        else -> palette.badgeWarning
+    }
+
+    val displayTitle = detail?.displayTitle?.takeIf { it.isNotBlank() && it != "Detalhes" }
+        ?: activeDownload?.title?.takeIf { it.isNotBlank() }
+        ?: "${if (req.type == "tv") "Série" else "Filme"} #${req.media?.tmdbId ?: req.id}"
+    val yearSuffix = detail?.year?.let { " ($it)" }.orEmpty()
+
+    GlassPanel(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        contentPadding = PaddingValues(13.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val posterUrl = detail?.posterFullUrl
+                if (posterUrl != null) {
+                    AsyncImage(
+                        model = posterUrl,
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(68.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF141418)),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "$displayTitle$yearSuffix",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            if (req.type == "tv") "Série" else "Filme",
+                            if (req.is4k) "4K" else "HD",
+                            req.requestedBy?.bestName?.let { "por $it" },
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(statusColor.copy(alpha = 0.18f))
+                        .border(0.5.dp, statusColor.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textPrimary,
+                    )
+                }
+            }
+
+            // Progress bar mirroring qBittorrent + ETA indicator
+            if (req.status != 3) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = statusColor,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = statusColor,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val leftMeta = when (queueState) {
+                            QueueDownloadState.COMPLETED -> "100% · Disponível no catálogo"
+                            QueueDownloadState.QUEUED -> "Aguardando início no qBittorrent..."
+                            QueueDownloadState.DOWNLOADING -> {
+                                val pct = progress?.let { "${(it * 100).toInt()}%" } ?: "Baixando..."
+                                listOfNotNull(pct, sizeLabel).joinToString(" · ")
+                            }
+                        }
+                        Text(
+                            text = leftMeta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary,
+                        )
+                        if (queueState == QueueDownloadState.DOWNLOADING) {
+                            Text(
+                                text = etaLabel ?: "Calculando tempo...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accentSoft,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

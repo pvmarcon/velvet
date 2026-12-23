@@ -47,9 +47,14 @@ class JellyseerrRepository(
     private val _cachedRequests = MutableStateFlow<List<JellyseerrRequestRecord>>(emptyList())
     val cachedRequests: StateFlow<List<JellyseerrRequestRecord>> = _cachedRequests.asStateFlow()
 
+    // Keyed by "${mediaType}_${tmdbId}" so queued/requested cards show real title, poster & live downloadStatus
+    private val _cachedRequestDetails = MutableStateFlow<Map<String, JellyseerrMediaDetail>>(emptyMap())
+    val cachedRequestDetails: StateFlow<Map<String, JellyseerrMediaDetail>> = _cachedRequestDetails.asStateFlow()
+
     fun clearCaches() {
         _cachedDiscover.value = null
         _cachedRequests.value = emptyList()
+        _cachedRequestDetails.value = emptyMap()
     }
 
     private fun buildApi(baseUrl: String, apiKey: String, cookie: String): JellyseerrApi {
@@ -204,7 +209,15 @@ class JellyseerrRepository(
 
     suspend fun getDetail(mediaType: String, tmdbId: Int): Result<JellyseerrMediaDetail> = runCatching {
         val api = activeApi()
-        if (mediaType == "tv") api.getTvDetail(tmdbId) else api.getMovieDetail(tmdbId)
+        val detail = if (mediaType == "tv") api.getTvDetail(tmdbId) else api.getMovieDetail(tmdbId)
+        rememberMediaDetail(mediaType, tmdbId, detail)
+        detail
+    }
+
+    fun rememberMediaDetail(mediaType: String, tmdbId: Int, detail: JellyseerrMediaDetail) {
+        if (tmdbId <= 0) return
+        val key = "${mediaType}_$tmdbId"
+        _cachedRequestDetails.value = _cachedRequestDetails.value + (key to detail)
     }
 
     suspend fun requestMedia(
@@ -219,16 +232,51 @@ class JellyseerrRepository(
             is4k = is4k,
             seasons = if (mediaType == "tv") seasons?.ifEmpty { listOf(1) } else null,
         )
-        activeApi().createRequest(body)
-    }
-
-    suspend fun getRequests(): Result<List<JellyseerrRequestRecord>> = runCatching {
-        activeApi().getRequests(take = 40).results.also {
-            _cachedRequests.value = it
+        activeApi().createRequest(body).also { created ->
+            val current = _cachedRequests.value
+            _cachedRequests.value = listOf(created) + current.filterNot { it.id == created.id }
         }
     }
 
+    suspend fun getRequests(refreshActiveDetails: Boolean = true): Result<List<JellyseerrRequestRecord>> = runCatching {
+        val api = activeApi()
+        val list = api.getRequests(take = 40).results
+        _cachedRequests.value = list
+
+        if (refreshActiveDetails && list.isNotEmpty()) {
+            val existing = _cachedRequestDetails.value.toMutableMap()
+            var changed = false
+            // Fetch missing metadata for recent items and always refresh active/queued items so qBittorrent
+            // downloadStatus & ETA stay fresh even on Jellyseerr builds that only populate them on detail endpoints.
+            for (req in list.take(15)) {
+                val tmdbId = req.media?.tmdbId ?: 0
+                if (tmdbId <= 0) continue
+                val mediaType = req.media?.mediaType?.takeIf { it.isNotBlank() } ?: req.type
+                val key = "${mediaType}_$tmdbId"
+                val hasInlineDownload = req.media?.downloadStatus.orEmpty().isNotEmpty() ||
+                    req.media?.downloadStatus4k.orEmpty().isNotEmpty()
+                val isCompleted = req.media?.status == 5
+                val needsDetail = !existing.containsKey(key) || (!isCompleted && !hasInlineDownload)
+                if (needsDetail) {
+                    runCatching {
+                        if (mediaType == "tv") api.getTvDetail(tmdbId) else api.getMovieDetail(tmdbId)
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                        .onSuccess { detail ->
+                            existing[key] = detail
+                            changed = true
+                        }
+                }
+            }
+            if (changed) {
+                _cachedRequestDetails.value = existing.toMap()
+            }
+        }
+        list
+    }
+
     companion object {
+        fun detailKey(mediaType: String, tmdbId: Int): String = "${mediaType}_$tmdbId"
+
         fun extractSessionCookie(setCookies: List<String>): String {
             return setCookies
                 .map { it.substringBefore(";").trim() }

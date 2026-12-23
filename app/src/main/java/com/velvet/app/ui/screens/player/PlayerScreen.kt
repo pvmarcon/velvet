@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -191,6 +194,10 @@ fun PlayerScreen(
     var resizeMode by remember(settings.playerResizeMode) { mutableStateOf(settings.playerResizeMode) }
     var hudToastJob by remember { mutableStateOf<Job?>(null) }
     var currentCues by remember { mutableStateOf<List<Cue>>(emptyList()) }
+    var tracksSheetTab by remember { mutableStateOf("tracks") } // "tracks" or "style"
+    var subtitleBottomPadding by remember(settings.subtitleBottomPaddingFraction) {
+        mutableFloatStateOf(settings.subtitleBottomPaddingFraction.coerceIn(0.02f, 0.40f))
+    }
 
     fun flashHud(message: String) {
         hudToastJob?.cancel()
@@ -837,13 +844,13 @@ fun PlayerScreen(
                 SubtitleView(ctx).apply {
                     setApplyEmbeddedStyles(false)
                     setApplyEmbeddedFontSizes(false)
-                    setBottomPaddingFraction(0.08f)
+                    setBottomPaddingFraction(subtitleBottomPadding.coerceIn(0.02f, 0.40f))
                 }
             },
             update = { subView ->
                 subView.setApplyEmbeddedStyles(false)
                 subView.setApplyEmbeddedFontSizes(false)
-                subView.setBottomPaddingFraction(0.08f)
+                subView.setBottomPaddingFraction(subtitleBottomPadding.coerceIn(0.02f, 0.40f))
                 subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
 
                 val fgColor = when (settings.subtitleColor) {
@@ -1088,14 +1095,15 @@ fun PlayerScreen(
                         },
                     )
 
-                    if (!isOffline) {
-                        VelvetGlassIconButton(
-                            icon = Icons.Rounded.Subtitles,
-                            contentDescription = "Áudio e Legendas",
-                            onClick = { showTracksSheet = true },
-                            size = 38.dp,
-                        )
-                    }
+                    VelvetGlassIconButton(
+                        icon = Icons.Rounded.Subtitles,
+                        contentDescription = "Áudio e Legendas",
+                        onClick = {
+                            tracksSheetTab = if (isOffline) "style" else "tracks"
+                            showTracksSheet = true
+                        },
+                        size = 38.dp,
+                    )
                 }
 
                 // Center Transport Controls using configured seekForwardSec / seekBackwardSec
@@ -1302,106 +1310,338 @@ fun PlayerScreen(
             }
         }
 
-        // Audio & Subtitle Picker Overlay
+        // Audio, Subtitles & Live Subtitle Style Overlay
         if (showTracksSheet) {
             val audioStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Audio" }
             val subStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Subtitle" }
+            val isStyleTab = tracksSheetTab == "style" || isOffline
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.76f))
+                    .background(Color.Black.copy(alpha = if (isStyleTab) 0.40f else 0.76f))
                     .clickable { showTracksSheet = false },
-                contentAlignment = Alignment.Center,
+                contentAlignment = if (isStyleTab) Alignment.TopCenter else Alignment.Center,
             ) {
                 GlassPanel(
                     modifier = Modifier
-                        .widthIn(max = 460.dp)
-                        .fillMaxWidth(0.88f)
+                        .then(if (isStyleTab) Modifier.statusBarsPadding().padding(top = 12.dp) else Modifier)
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(0.90f)
                         .clickable(enabled = false) {},
                     shape = RoundedCornerShape(6.dp),
                     strong = true,
                     contentPadding = PaddingValues(18.dp),
                 ) {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         item {
-                            Text("Áudio e Legendas", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
-                        if (audioStreams.isNotEmpty()) {
-                            item {
-                                Text("╪  ÁUDIO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isStyleTab) "Estilo da Legenda" else "Áudio e Legendas",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = palette.textPrimary,
+                                )
+                                if (!isOffline) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        SubtitleTabChip(
+                                            label = "Faixas",
+                                            selected = !isStyleTab,
+                                            onClick = { tracksSheetTab = "tracks" },
+                                        )
+                                        SubtitleTabChip(
+                                            label = "Estilo",
+                                            selected = isStyleTab,
+                                            onClick = { tracksSheetTab = "style" },
+                                        )
+                                    }
+                                }
                             }
-                            items(audioStreams, key = { "a_${it.index}" }) { stream ->
+                        }
+
+                        if (!isStyleTab) {
+                            if (audioStreams.isNotEmpty()) {
+                                item {
+                                    Text("╪  ÁUDIO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                }
+                                items(audioStreams, key = { "a_${it.index}" }) { stream ->
+                                    TrackOptionRow(
+                                        label = stream.friendlyLabel,
+                                        selected = selectedAudioIndex == stream.index || (selectedAudioIndex == null && stream.isDefault),
+                                        onClick = {
+                                            selectedAudioIndex = stream.index
+                                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                            showTracksSheet = false
+                                            scope.launch {
+                                                val directOk = !isHlsFallback &&
+                                                    AudioCapabilityHelper.isCodecDirectlyDecodable(
+                                                        stream.codec,
+                                                        stream.channels,
+                                                        forceStereo = settings.forceStereoAudio,
+                                                        hasBundledFfmpeg = true,
+                                                    )
+                                                if (directOk && selectExoAudioTrack(exoPlayer, stream, audioStreams)) {
+                                                    // Switched instantaneously inside ExoPlayer (0 server FFmpeg!)
+                                                } else {
+                                                    startStream(forceHls = true, audioIdx = stream.index, subIdx = selectedSubIndex)
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("╪  LEGENDAS", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                            }
+                            item {
+                                TrackOptionRow(
+                                    label = "Desativadas",
+                                    selected = selectedSubIndex == -1,
+                                    onClick = {
+                                        selectedSubIndex = -1
+                                        appliedInitialSubtitle = true
+                                        currentCues = emptyList()
+                                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                            .buildUpon()
+                                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                            .build()
+                                        showTracksSheet = false
+                                    },
+                                )
+                            }
+                            items(subStreams, key = { "s_${it.index}" }) { stream ->
                                 TrackOptionRow(
                                     label = stream.friendlyLabel,
-                                    selected = selectedAudioIndex == stream.index || (selectedAudioIndex == null && stream.isDefault),
+                                    selected = selectedSubIndex == stream.index,
                                     onClick = {
-                                        selectedAudioIndex = stream.index
-                                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                        selectedSubIndex = stream.index
+                                        appliedInitialSubtitle = true
+                                        currentCues = emptyList()
                                         showTracksSheet = false
-                                        scope.launch {
-                                            val directOk = !isHlsFallback &&
-                                                AudioCapabilityHelper.isCodecDirectlyDecodable(
-                                                    stream.codec,
-                                                    stream.channels,
-                                                    forceStereo = settings.forceStereoAudio,
-                                                    hasBundledFfmpeg = true,
-                                                )
-                                            if (directOk && selectExoAudioTrack(exoPlayer, stream, audioStreams)) {
-                                                // Switched instantaneously inside ExoPlayer (0 server FFmpeg!)
-                                            } else {
-                                                startStream(forceHls = true, audioIdx = stream.index, subIdx = selectedSubIndex)
+                                        val selected = selectExoTextTrack(exoPlayer, stream, subStreams)
+                                        if (!selected && isHlsFallback) {
+                                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                            scope.launch {
+                                                startStream(forceHls = true, audioIdx = selectedAudioIndex, subIdx = stream.index)
                                             }
                                         }
                                     },
                                 )
                             }
-                        }
-                        item {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("╪  LEGENDAS", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                        }
-                        item {
-                            TrackOptionRow(
-                                label = "Desativadas",
-                                selected = selectedSubIndex == -1,
-                                onClick = {
-                                    selectedSubIndex = -1
-                                    appliedInitialSubtitle = true
-                                    currentCues = emptyList()
-                                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                                        .buildUpon()
-                                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                                        .build()
-                                    showTracksSheet = false
-                                },
-                            )
-                        }
-                        items(subStreams, key = { "s_${it.index}" }) { stream ->
-                            TrackOptionRow(
-                                label = stream.friendlyLabel,
-                                selected = selectedSubIndex == stream.index,
-                                onClick = {
-                                    selectedSubIndex = stream.index
-                                    appliedInitialSubtitle = true
-                                    currentCues = emptyList()
-                                    showTracksSheet = false
-                                    val selected = selectExoTextTrack(exoPlayer, stream, subStreams)
-                                    if (!selected && isHlsFallback) {
-                                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                                        scope.launch {
-                                            startStream(forceHls = true, audioIdx = selectedAudioIndex, subIdx = stream.index)
+                        } else {
+                            // Live Vertical Position (Up / Down + Slider + Reset)
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "╪  POSIÇÃO VERTICAL  ·  ${(subtitleBottomPadding * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color.White.copy(alpha = 0.08f))
+                                                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                                                    .clickable {
+                                                        triggerHaptic()
+                                                        val next = (subtitleBottomPadding - 0.02f).coerceIn(0.02f, 0.40f)
+                                                        subtitleBottomPadding = next
+                                                        scope.launch {
+                                                            preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = next)
+                                                        }
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = "Descer legenda",
+                                                    tint = palette.textPrimary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color.White.copy(alpha = 0.08f))
+                                                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                                                    .clickable {
+                                                        triggerHaptic()
+                                                        val next = (subtitleBottomPadding + 0.02f).coerceIn(0.02f, 0.40f)
+                                                        subtitleBottomPadding = next
+                                                        scope.launch {
+                                                            preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = next)
+                                                        }
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                                    contentDescription = "Subir legenda",
+                                                    tint = palette.textPrimary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            SubtitleTabChip(
+                                                label = "Padrão",
+                                                selected = abs(subtitleBottomPadding - 0.08f) < 0.005f,
+                                                onClick = {
+                                                    triggerHaptic()
+                                                    subtitleBottomPadding = 0.08f
+                                                    scope.launch {
+                                                        preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = 0.08f)
+                                                    }
+                                                },
+                                            )
                                         }
                                     }
-                                },
-                            )
+                                    Slider(
+                                        value = subtitleBottomPadding,
+                                        onValueChange = { next ->
+                                            subtitleBottomPadding = next.coerceIn(0.02f, 0.40f)
+                                        },
+                                        onValueChangeFinished = {
+                                            val saved = subtitleBottomPadding
+                                            scope.launch {
+                                                preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = saved)
+                                            }
+                                        },
+                                        valueRange = 0.02f..0.40f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = palette.textPrimary,
+                                            activeTrackColor = palette.accent,
+                                            inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                                        ),
+                                    )
+                                }
+                            }
+
+                            // Subtitle Color
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("╪  COR", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    val colors = listOf(
+                                        Triple("yellow", "Amarelo", Color(0xFFF5D042)),
+                                        Triple("white", "Branco", Color(0xFFF5F5F5)),
+                                        Triple("amber", "Âmbar", Color(0xFFF59E0B)),
+                                        Triple("cyan", "Ciano", Color(0xFF67E8F9)),
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(colors) { (id, label, swatch) ->
+                                            SubtitleTabChip(
+                                                label = label,
+                                                selected = settings.subtitleColor == id,
+                                                swatchColor = swatch,
+                                                onClick = {
+                                                    triggerHaptic()
+                                                    scope.launch {
+                                                        preferencesStore.updateAudioSubtitleSettings(subtitleColor = id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Subtitle Font
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("╪  FONTE", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    val fonts = listOf(
+                                        "sans_bold" to "Cinema Bold",
+                                        "sans" to "Sem Serifa",
+                                        "serif" to "Serifa",
+                                        "mono" to "Mono",
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(fonts) { (id, label) ->
+                                            SubtitleTabChip(
+                                                label = label,
+                                                selected = settings.subtitleFont == id,
+                                                onClick = {
+                                                    triggerHaptic()
+                                                    scope.launch {
+                                                        preferencesStore.updateAudioSubtitleSettings(subtitleFont = id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Subtitle Size
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("╪  TAMANHO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    val sizes = listOf(
+                                        0.85f to "Pequena",
+                                        1.05f to "Padrão",
+                                        1.25f to "Grande",
+                                        1.45f to "Extra",
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(sizes) { (scale, label) ->
+                                            SubtitleTabChip(
+                                                label = label,
+                                                selected = abs(settings.subtitleSizeScale - scale) < 0.05f,
+                                                onClick = {
+                                                    triggerHaptic()
+                                                    scope.launch {
+                                                        preferencesStore.updateAudioSubtitleSettings(subtitleSizeScale = scale)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Subtitle Background / Edge
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("╪  CONTORNO / FUNDO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    val bgs = listOf(
+                                        "outline" to "Contorno",
+                                        "shadow" to "Sombra",
+                                        "box" to "Caixa",
+                                        "none" to "Nenhum",
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(bgs) { (id, label) ->
+                                            SubtitleTabChip(
+                                                label = label,
+                                                selected = settings.subtitleBackground == id,
+                                                onClick = {
+                                                    triggerHaptic()
+                                                    scope.launch {
+                                                        preferencesStore.updateAudioSubtitleSettings(subtitleBackground = id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+
                         item {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             VelvetGlassButton(
                                 text = "Fechar",
                                 onClick = { showTracksSheet = false },
@@ -1549,6 +1789,48 @@ private fun TrackOptionRow(
                 modifier = Modifier.size(16.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SubtitleTabChip(
+    label: String,
+    selected: Boolean,
+    swatchColor: Color? = null,
+    onClick: () -> Unit,
+) {
+    val palette = VelvetColors.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                if (selected) palette.accent.copy(alpha = 0.22f)
+                else Color.White.copy(alpha = 0.06f),
+            )
+            .border(
+                0.5.dp,
+                if (selected) palette.accent.copy(alpha = 0.72f) else palette.glassBorder,
+                RoundedCornerShape(4.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (swatchColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.5f), CircleShape),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) palette.textPrimary else palette.textSecondary,
+        )
     }
 }
 

@@ -65,6 +65,7 @@ data class VelvetSessionState(
     val subtitleBackground: String = "outline", // outline, shadow, box, none
     val subtitleColor: String = "yellow", // yellow, white, amber, cyan
     val subtitleFont: String = "sans_bold", // sans_bold, serif, sans, mono
+    val subtitleBottomPaddingFraction: Float = 0.08f, // 0.02..0.40 (vertical position)
     val playerResizeMode: String = "fit", // fit, zoom, fill
 
     // Downloads & Updates
@@ -128,6 +129,7 @@ class PreferencesStore(private val context: Context) {
         val SUBTITLE_BACKGROUND = stringPreferencesKey("subtitle_background")
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_FONT = stringPreferencesKey("subtitle_font")
+        val SUBTITLE_BOTTOM_PADDING = floatPreferencesKey("subtitle_bottom_padding")
 
         val DOWNLOAD_QUALITY_MBPS = intPreferencesKey("download_quality_mbps")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
@@ -175,6 +177,7 @@ class PreferencesStore(private val context: Context) {
             subtitleBackground = prefs[Keys.SUBTITLE_BACKGROUND] ?: "outline",
             subtitleColor = prefs[Keys.SUBTITLE_COLOR] ?: "yellow",
             subtitleFont = prefs[Keys.SUBTITLE_FONT] ?: "sans_bold",
+            subtitleBottomPaddingFraction = (prefs[Keys.SUBTITLE_BOTTOM_PADDING] ?: 0.08f).coerceIn(0.02f, 0.40f),
             downloadQualityMbps = prefs[Keys.DOWNLOAD_QUALITY_MBPS] ?: 0,
             downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
@@ -290,6 +293,7 @@ class PreferencesStore(private val context: Context) {
         subtitleBackground: String? = null,
         subtitleColor: String? = null,
         subtitleFont: String? = null,
+        subtitleBottomPaddingFraction: Float? = null,
     ) {
         context.velvetDataStore.edit { p ->
             preferredAudioLang?.let { p[Keys.PREFERRED_AUDIO_LANG] = it }
@@ -300,6 +304,7 @@ class PreferencesStore(private val context: Context) {
             subtitleBackground?.let { p[Keys.SUBTITLE_BACKGROUND] = it }
             subtitleColor?.let { p[Keys.SUBTITLE_COLOR] = it }
             subtitleFont?.let { p[Keys.SUBTITLE_FONT] = it }
+            subtitleBottomPaddingFraction?.let { p[Keys.SUBTITLE_BOTTOM_PADDING] = it.coerceIn(0.02f, 0.40f) }
         }
     }
 

@@ -49,7 +49,7 @@ data class VelvetSessionState(
     val gestureHoldSpeed: Boolean = true,
     val holdPlaybackSpeed: Float = 2.0f,
     val defaultPlaybackSpeed: Float = 1.0f,
-    val playerOrientation: String = "auto", // auto, landscape, portrait
+    val playerOrientation: String = "landscape", // landscape, auto, portrait
     val askResumeOrRestart: Boolean = false,
     val autoPlayNextEpisode: Boolean = true,
     val enableHaptics: Boolean = true,
@@ -65,7 +65,7 @@ data class VelvetSessionState(
     val subtitleBackground: String = "outline", // outline, shadow, box, none
     val subtitleColor: String = "yellow", // yellow, white, amber, cyan
     val subtitleFont: String = "sans_bold", // sans_bold, serif, sans, mono
-    val subtitleBottomPaddingFraction: Float = 0.08f, // 0.02..0.40 (vertical position)
+    val subtitleBottomPaddingFraction: Float = 0.08f, // 0.00..0.45 (vertical position)
     val playerResizeMode: String = "fit", // fit, zoom, fill
 
     // Downloads & Updates
@@ -162,7 +162,7 @@ class PreferencesStore(private val context: Context) {
             gestureHoldSpeed = prefs[Keys.GESTURE_HOLD_SPEED] ?: true,
             holdPlaybackSpeed = prefs[Keys.HOLD_PLAYBACK_SPEED] ?: 2.0f,
             defaultPlaybackSpeed = prefs[Keys.DEFAULT_PLAYBACK_SPEED] ?: 1.0f,
-            playerOrientation = prefs[Keys.PLAYER_ORIENTATION] ?: "auto",
+            playerOrientation = prefs[Keys.PLAYER_ORIENTATION] ?: "landscape",
             playerResizeMode = prefs[Keys.PLAYER_RESIZE_MODE] ?: "fit",
             askResumeOrRestart = prefs[Keys.ASK_RESUME_OR_RESTART] ?: false,
             autoPlayNextEpisode = prefs[Keys.AUTO_PLAY_NEXT_EPISODE] ?: true,
@@ -177,7 +177,7 @@ class PreferencesStore(private val context: Context) {
             subtitleBackground = prefs[Keys.SUBTITLE_BACKGROUND] ?: "outline",
             subtitleColor = prefs[Keys.SUBTITLE_COLOR] ?: "yellow",
             subtitleFont = prefs[Keys.SUBTITLE_FONT] ?: "sans_bold",
-            subtitleBottomPaddingFraction = (prefs[Keys.SUBTITLE_BOTTOM_PADDING] ?: 0.08f).coerceIn(0.02f, 0.40f),
+            subtitleBottomPaddingFraction = (prefs[Keys.SUBTITLE_BOTTOM_PADDING] ?: 0.08f).coerceIn(0.00f, 0.45f),
             downloadQualityMbps = prefs[Keys.DOWNLOAD_QUALITY_MBPS] ?: 0,
             downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
@@ -304,7 +304,7 @@ class PreferencesStore(private val context: Context) {
             subtitleBackground?.let { p[Keys.SUBTITLE_BACKGROUND] = it }
             subtitleColor?.let { p[Keys.SUBTITLE_COLOR] = it }
             subtitleFont?.let { p[Keys.SUBTITLE_FONT] = it }
-            subtitleBottomPaddingFraction?.let { p[Keys.SUBTITLE_BOTTOM_PADDING] = it.coerceIn(0.02f, 0.40f) }
+            subtitleBottomPaddingFraction?.let { p[Keys.SUBTITLE_BOTTOM_PADDING] = it.coerceIn(0.00f, 0.45f) }
         }
     }
 

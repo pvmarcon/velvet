@@ -125,7 +125,9 @@ class AudioAndUpdateTest {
         assertEquals("sans_bold", defaults.subtitleFont)
         assertEquals("outline", defaults.subtitleBackground)
         assertEquals(1.05f, defaults.subtitleSizeScale, 0.001f)
+        assertEquals(0.08f, defaults.subtitleBottomPaddingFraction, 0.001f)
         assertEquals("fit", defaults.playerResizeMode)
+        assertEquals("landscape", defaults.playerOrientation)
     }
 
     @Test

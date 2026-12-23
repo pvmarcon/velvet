@@ -24,10 +24,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -54,6 +57,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
@@ -196,8 +200,9 @@ fun PlayerScreen(
     var currentCues by remember { mutableStateOf<List<Cue>>(emptyList()) }
     var tracksSheetTab by remember { mutableStateOf("tracks") } // "tracks" or "style"
     var subtitleBottomPadding by remember(settings.subtitleBottomPaddingFraction) {
-        mutableFloatStateOf(settings.subtitleBottomPaddingFraction.coerceIn(0.02f, 0.40f))
+        mutableFloatStateOf(settings.subtitleBottomPaddingFraction.coerceIn(0.00f, 0.45f))
     }
+    var isAdjustingSubPosition by remember { mutableStateOf(false) }
 
     fun flashHud(message: String) {
         hudToastJob?.cancel()
@@ -837,75 +842,83 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Viewport-locked SubtitleView so changing resizeMode (Original / Preencher / Esticar)
-        // never clips or pushes subtitles outside the visible screen bounds.
-        AndroidView(
-            factory = { ctx ->
-                SubtitleView(ctx).apply {
-                    setApplyEmbeddedStyles(false)
-                    setApplyEmbeddedFontSizes(false)
-                    setBottomPaddingFraction(subtitleBottomPadding.coerceIn(0.02f, 0.40f))
-                }
-            },
-            update = { subView ->
-                subView.setApplyEmbeddedStyles(false)
-                subView.setApplyEmbeddedFontSizes(false)
-                subView.setBottomPaddingFraction(subtitleBottomPadding.coerceIn(0.02f, 0.40f))
-                subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
-
-                val fgColor = when (settings.subtitleColor) {
-                    "white" -> AndroidColor.parseColor("#FFF5F5F5")
-                    "amber" -> AndroidColor.parseColor("#FFF59E0B")
-                    "cyan" -> AndroidColor.parseColor("#FF67E8F9")
-                    else -> AndroidColor.parseColor("#FFF5D042") // Classic Cinema Yellow
-                }
-                val typeface = when (settings.subtitleFont) {
-                    "serif" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
-                    "sans" -> Typeface.SANS_SERIF
-                    "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                    else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) // Cinema Bold
-                }
-                val style = when (settings.subtitleBackground) {
-                    "box" -> CaptionStyleCompat(
-                        fgColor,
-                        AndroidColor.argb(180, 0, 0, 0),
-                        AndroidColor.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_NONE,
-                        AndroidColor.TRANSPARENT,
-                        typeface,
-                    )
-                    "shadow" -> CaptionStyleCompat(
-                        fgColor,
-                        AndroidColor.TRANSPARENT,
-                        AndroidColor.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                        AndroidColor.BLACK,
-                        typeface,
-                    )
-                    "none" -> CaptionStyleCompat(
-                        fgColor,
-                        AndroidColor.TRANSPARENT,
-                        AndroidColor.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_NONE,
-                        AndroidColor.TRANSPARENT,
-                        typeface,
-                    )
-                    else -> CaptionStyleCompat(
-                        fgColor,
-                        AndroidColor.TRANSPARENT,
-                        AndroidColor.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                        AndroidColor.BLACK,
-                        typeface,
-                    )
-                }
-                subView.setStyle(style)
-                subView.setCues(currentCues)
-            },
+        // Viewport-locked SubtitleView with real layout bottom-padding offset so vertical positioning
+        // works reliably for ALL subtitle formats (SRT, WebVTT, ASS/SSA, PGS) regardless of cue.line,
+        // and changing resizeMode (Original / Preencher / Esticar) never clips subtitles off-screen.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-        )
+        ) {
+            val bottomOffset = maxHeight * subtitleBottomPadding.coerceIn(0.00f, 0.45f)
+            AndroidView(
+                factory = { ctx ->
+                    SubtitleView(ctx).apply {
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setBottomPaddingFraction(0.02f)
+                    }
+                },
+                update = { subView ->
+                    subView.setApplyEmbeddedStyles(false)
+                    subView.setApplyEmbeddedFontSizes(false)
+                    subView.setBottomPaddingFraction(0.02f)
+                    subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizeScale)
+
+                    val fgColor = when (settings.subtitleColor) {
+                        "white" -> AndroidColor.parseColor("#FFF5F5F5")
+                        "amber" -> AndroidColor.parseColor("#FFF59E0B")
+                        "cyan" -> AndroidColor.parseColor("#FF67E8F9")
+                        else -> AndroidColor.parseColor("#FFF5D042") // Classic Cinema Yellow
+                    }
+                    val typeface = when (settings.subtitleFont) {
+                        "serif" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                        "sans" -> Typeface.SANS_SERIF
+                        "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) // Cinema Bold
+                    }
+                    val style = when (settings.subtitleBackground) {
+                        "box" -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.argb(180, 0, 0, 0),
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                            AndroidColor.TRANSPARENT,
+                            typeface,
+                        )
+                        "shadow" -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                            AndroidColor.BLACK,
+                            typeface,
+                        )
+                        "none" -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                            AndroidColor.TRANSPARENT,
+                            typeface,
+                        )
+                        else -> CaptionStyleCompat(
+                            fgColor,
+                            AndroidColor.TRANSPARENT,
+                            AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            AndroidColor.BLACK,
+                            typeface,
+                        )
+                    }
+                    subView.setStyle(style)
+                    subView.setCues(currentCues)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = bottomOffset),
+            )
+        }
 
         // Minimal Gesture HUD Pill
         if (gestureHudLabel != null) {
@@ -1310,60 +1323,84 @@ fun PlayerScreen(
             }
         }
 
-        // Audio, Subtitles & Live Subtitle Style Overlay
+        // Right-Docked Translucent Audio, Subtitles & Live Subtitle Style Drawer (MX Player inspired)
         if (showTracksSheet) {
             val audioStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Audio" }
             val subStreams = mediaSource?.mediaStreams.orEmpty().filter { it.type == "Subtitle" }
             val isStyleTab = tracksSheetTab == "style" || isOffline
+            val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val drawerBgAlpha = when {
+                isStyleTab && isAdjustingSubPosition -> 0.22f
+                isStyleTab -> 0.44f
+                else -> 0.72f
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isStyleTab) 0.40f else 0.76f))
-                    .clickable { showTracksSheet = false },
-                contentAlignment = if (isStyleTab) Alignment.TopCenter else Alignment.Center,
+                    .background(Color.Transparent)
+                    .clickable {
+                        isAdjustingSubPosition = false
+                        showTracksSheet = false
+                    },
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                GlassPanel(
+                Column(
                     modifier = Modifier
-                        .then(if (isStyleTab) Modifier.statusBarsPadding().padding(top = 12.dp) else Modifier)
-                        .widthIn(max = 480.dp)
-                        .fillMaxWidth(0.90f)
-                        .clickable(enabled = false) {},
-                    shape = RoundedCornerShape(6.dp),
-                    strong = true,
-                    contentPadding = PaddingValues(18.dp),
+                        .fillMaxHeight()
+                        .then(if (isLandscape) Modifier.width(340.dp) else Modifier.fillMaxWidth(0.86f))
+                        .background(Color(0xFF08080B).copy(alpha = drawerBgAlpha))
+                        .border(0.5.dp, palette.glassBorder.copy(alpha = if (isStyleTab) 0.45f else 0.75f))
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .clickable(enabled = false) {}
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // Drawer Header
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        if (isStyleTab) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable {
+                                        isAdjustingSubPosition = false
+                                        if (isOffline) {
+                                            showTracksSheet = false
+                                        } else {
+                                            tracksSheetTab = "tracks"
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = if (isStyleTab) "Estilo da Legenda" else "Áudio e Legendas",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = palette.textPrimary,
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Voltar",
+                                    tint = palette.textPrimary,
+                                    modifier = Modifier.size(20.dp),
                                 )
-                                if (!isOffline) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        SubtitleTabChip(
-                                            label = "Faixas",
-                                            selected = !isStyleTab,
-                                            onClick = { tracksSheetTab = "tracks" },
-                                        )
-                                        SubtitleTabChip(
-                                            label = "Estilo",
-                                            selected = isStyleTab,
-                                            onClick = { tracksSheetTab = "style" },
-                                        )
-                                    }
-                                }
                             }
                         }
+                        Text(
+                            text = if (isStyleTab) "Personalizar Legendas" else "Áudio e Legendas",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
+                    // Scrollable Content
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
                         if (!isStyleTab) {
                             if (audioStreams.isNotEmpty()) {
                                 item {
@@ -1436,7 +1473,7 @@ fun PlayerScreen(
                                 )
                             }
                         } else {
-                            // Live Vertical Position (Up / Down + Slider + Reset)
+                            // Live Vertical Position (Margem inferior: Up / Down + Slider + Reset)
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
@@ -1445,20 +1482,20 @@ fun PlayerScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "╪  POSIÇÃO VERTICAL  ·  ${(subtitleBottomPadding * 100).toInt()}%",
+                                            text = "MARGEM INFERIOR  ·  ${(subtitleBottomPadding * 100).toInt()}%",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
+                                            color = palette.textSecondary,
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(34.dp)
+                                                    .size(32.dp)
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(Color.White.copy(alpha = 0.08f))
+                                                    .background(Color.White.copy(alpha = 0.10f))
                                                     .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
                                                     .clickable {
                                                         triggerHaptic()
-                                                        val next = (subtitleBottomPadding - 0.02f).coerceIn(0.02f, 0.40f)
+                                                        val next = (subtitleBottomPadding - 0.02f).coerceIn(0.00f, 0.45f)
                                                         subtitleBottomPadding = next
                                                         scope.launch {
                                                             preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = next)
@@ -1475,13 +1512,13 @@ fun PlayerScreen(
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(34.dp)
+                                                    .size(32.dp)
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(Color.White.copy(alpha = 0.08f))
+                                                    .background(Color.White.copy(alpha = 0.10f))
                                                     .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
                                                     .clickable {
                                                         triggerHaptic()
-                                                        val next = (subtitleBottomPadding + 0.02f).coerceIn(0.02f, 0.40f)
+                                                        val next = (subtitleBottomPadding + 0.02f).coerceIn(0.00f, 0.45f)
                                                         subtitleBottomPadding = next
                                                         scope.launch {
                                                             preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = next)
@@ -1512,19 +1549,21 @@ fun PlayerScreen(
                                     Slider(
                                         value = subtitleBottomPadding,
                                         onValueChange = { next ->
-                                            subtitleBottomPadding = next.coerceIn(0.02f, 0.40f)
+                                            isAdjustingSubPosition = true
+                                            subtitleBottomPadding = next.coerceIn(0.00f, 0.45f)
                                         },
                                         onValueChangeFinished = {
+                                            isAdjustingSubPosition = false
                                             val saved = subtitleBottomPadding
                                             scope.launch {
                                                 preferencesStore.updateAudioSubtitleSettings(subtitleBottomPaddingFraction = saved)
                                             }
                                         },
-                                        valueRange = 0.02f..0.40f,
+                                        valueRange = 0.00f..0.45f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = palette.textPrimary,
                                             activeTrackColor = palette.accent,
-                                            inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                                            inactiveTrackColor = Color.White.copy(alpha = 0.24f),
                                         ),
                                     )
                                 }
@@ -1533,7 +1572,7 @@ fun PlayerScreen(
                             // Subtitle Color
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("╪  COR", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    Text("COR", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                     val colors = listOf(
                                         Triple("yellow", "Amarelo", Color(0xFFF5D042)),
                                         Triple("white", "Branco", Color(0xFFF5F5F5)),
@@ -1561,7 +1600,7 @@ fun PlayerScreen(
                             // Subtitle Font
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("╪  FONTE", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    Text("FONTE", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                     val fonts = listOf(
                                         "sans_bold" to "Cinema Bold",
                                         "sans" to "Sem Serifa",
@@ -1588,7 +1627,7 @@ fun PlayerScreen(
                             // Subtitle Size
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("╪  TAMANHO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    Text("TAMANHO", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                     val sizes = listOf(
                                         0.85f to "Pequena",
                                         1.05f to "Padrão",
@@ -1615,7 +1654,7 @@ fun PlayerScreen(
                             // Subtitle Background / Edge
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("╪  CONTORNO / FUNDO", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    Text("CONTORNO / FUNDO", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                     val bgs = listOf(
                                         "outline" to "Contorno",
                                         "shadow" to "Sombra",
@@ -1639,13 +1678,31 @@ fun PlayerScreen(
                                 }
                             }
                         }
+                    }
 
-                        item {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            VelvetGlassButton(
-                                text = "Fechar",
-                                onClick = { showTracksSheet = false },
-                                modifier = Modifier.fillMaxWidth(),
+                    // Pinned bottom action: "Personalizar Legendas" in Tracks tab (like MX Player)
+                    if (!isStyleTab) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .border(0.5.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                                .clickable { tracksSheetTab = "style" }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = null,
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Personalizar Legendas",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
                             )
                         }
                     }

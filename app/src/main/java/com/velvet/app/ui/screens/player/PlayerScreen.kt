@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FitScreen
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -187,6 +187,7 @@ fun PlayerScreen(
     var selectedAudioIndex by remember { mutableStateOf<Int?>(null) }
     var selectedSubIndex by remember { mutableStateOf<Int?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var isFormatIncompatibleError by remember { mutableStateOf(false) }
 
     // Resume prompt & gesture HUD feedback
     var pendingResumeMs by remember { mutableStateOf<Long?>(null) }
@@ -385,6 +386,7 @@ fun PlayerScreen(
         teardownActiveSession(resumeSnapshotMs)
 
         errorText = null
+        isFormatIncompatibleError = false
         isBuffering = true
         appliedInitialDirectAudio = false
         appliedInitialSubtitle = false
@@ -709,7 +711,8 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 if (isOffline) {
-                    errorText = "Erro de reprodução: ${error.localizedMessage ?: error.errorCodeName}"
+                    isFormatIncompatibleError = true
+                    errorText = "Este vídeo usa um formato incompatível com o player interno do aparelho. Recomendamos abri-lo no MX Player para assistir sem problemas."
                     isBuffering = false
                     return
                 }
@@ -735,7 +738,8 @@ fun PlayerScreen(
                     positionMs = maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), positionMs)
                     scope.launch { startStream(forceHls = true, forceH264 = true) }
                 } else {
-                    errorText = "Erro de reprodução: ${error.localizedMessage ?: error.errorCodeName}"
+                    isFormatIncompatibleError = true
+                    errorText = "Este vídeo usa um formato incompatível com o player interno do aparelho. Recomendamos abri-lo no MX Player para assistir sem problemas."
                     isBuffering = false
                 }
             }
@@ -1108,32 +1112,92 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .widthIn(max = 420.dp)
+                    .fillMaxWidth(0.90f)
                     .padding(24.dp),
+                shape = RoundedCornerShape(6.dp),
                 strong = true,
+                contentPadding = PaddingValues(20.dp),
             ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(errorText.orEmpty(), color = palette.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (settings.externalPlayer != "internal" && !forceInternalPlayer) {
+                    Text(
+                        text = if (isFormatIncompatibleError) {
+                            "Formato incompatível com o player interno"
+                        } else {
+                            "Não foi possível reproduzir"
+                        },
+                        color = palette.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = errorText.orEmpty(),
+                        color = palette.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (isFormatIncompatibleError) {
+                        val launchExternalFromError: (ExternalPlayerTarget) -> Unit = { target ->
+                            val handoffPosMs = maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), positionMs)
+                            scope.launch {
+                                teardownActiveSession(handoffPosMs)
+                                val session = preferencesStore.currentSession()
+                                ExternalPlayerLauncher.launchForItem(
+                                    context = context,
+                                    target = target,
+                                    itemId = currentItemId,
+                                    jellyfinRepository = jellyfinRepository,
+                                    downloadRepository = downloadRepository,
+                                    session = session,
+                                    overridePositionMs = handoffPosMs,
+                                ).onSuccess {
+                                    onBack()
+                                }.onFailure { err ->
+                                    flashHud(err.message ?: "App não encontrado")
+                                }
+                            }
+                        }
+
+                        VelvetPrimaryButton(
+                            text = "Abrir no MX Player",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            onClick = { launchExternalFromError(ExternalPlayerTarget.MX_PLAYER) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             VelvetGlassButton(
-                                text = "Usar Player Interno",
-                                accentTint = true,
-                                onClick = {
-                                    forceInternalPlayer = true
-                                    scope.launch { startStream(forceHls = false) }
-                                },
+                                text = "Abrir no VLC",
+                                onClick = { launchExternalFromError(ExternalPlayerTarget.VLC) },
+                                modifier = Modifier.weight(1f),
                             )
-                        } else if (!isHlsFallback && !isOffline) {
                             VelvetGlassButton(
-                                text = "Usar Transcode HLS",
-                                accentTint = true,
-                                onClick = { scope.launch { startStream(forceHls = true) } },
+                                text = "Fechar",
+                                onClick = onBack,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        VelvetGlassButton(text = "Fechar", onClick = onBack)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (settings.externalPlayer != "internal" && !forceInternalPlayer) {
+                                VelvetGlassButton(
+                                    text = "Usar Player Interno",
+                                    accentTint = true,
+                                    onClick = {
+                                        forceInternalPlayer = true
+                                        scope.launch { startStream(forceHls = false) }
+                                    },
+                                )
+                            } else if (!isHlsFallback && !isOffline) {
+                                VelvetGlassButton(
+                                    text = "Usar Transcode HLS",
+                                    accentTint = true,
+                                    onClick = { scope.launch { startStream(forceHls = true) } },
+                                )
+                            }
+                            VelvetGlassButton(text = "Fechar", onClick = onBack)
+                        }
                     }
                 }
             }
@@ -1233,7 +1297,7 @@ fun PlayerScreen(
                     )
 
                     VelvetGlassIconButton(
-                        icon = Icons.Rounded.OpenInNew,
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = "Abrir no VLC ou MX Player",
                         onClick = {
                             exoPlayer.pause()
@@ -1870,7 +1934,7 @@ fun PlayerScreen(
                         ).forEach { target ->
                             VelvetGlassButton(
                                 text = target.label,
-                                icon = Icons.Rounded.OpenInNew,
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
                                 onClick = {
                                     showExternalPicker = false
                                     val handoffPosMs = maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), positionMs)

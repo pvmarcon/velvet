@@ -227,5 +227,51 @@ class AudioAndUpdateTest {
         )
         assertTrue(h264Url.contains("SegmentContainer=ts"))
         assertTrue(h264Url.contains("VideoCodec=h264"))
+
+        // Video decoder failure forces H.264 even when source is HEVC
+        val forcedH264Url = com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder.hlsTranscodeUrl(
+            serverUrl = "https://jf.example.com",
+            itemId = "item1",
+            mediaSourceId = "ms1",
+            accessToken = "tok",
+            deviceId = "dev1",
+            playSessionId = "ps1",
+            maxBitrateBps = 40_000_000L,
+            sourceVideoCodec = "hevc",
+            forceH264 = true,
+        )
+        assertTrue(forcedH264Url.contains("VideoCodec=h264"))
+        assertFalse(forcedH264Url.contains("VideoCodec=hevc"))
+
+        // DeviceProfile allows AAC 5.1 (up to 8ch) DirectPlay
+        assertTrue(profile.codecProfiles.any { it.codec?.contains("aac") == true })
+    }
+
+    @Test
+    fun `playback telemetry always serializes PositionTicks and PlayMethod even at default values`() {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = false }
+        val stopJson = json.encodeToString(
+            com.velvet.app.data.remote.jellyfin.PlaybackStopInfo.serializer(),
+            com.velvet.app.data.remote.jellyfin.PlaybackStopInfo(
+                itemId = "item1",
+                mediaSourceId = "ms1",
+                playSessionId = "ps1",
+                positionTicks = 0L,
+            ),
+        )
+        assertTrue(stopJson.contains("\"PositionTicks\":0"))
+
+        val startJson = json.encodeToString(
+            com.velvet.app.data.remote.jellyfin.PlaybackStartInfo.serializer(),
+            com.velvet.app.data.remote.jellyfin.PlaybackStartInfo(
+                itemId = "item1",
+                mediaSourceId = "ms1",
+                playSessionId = "ps1",
+                positionTicks = 0L,
+                playMethod = "Transcode",
+            ),
+        )
+        assertTrue(startJson.contains("\"PositionTicks\":0"))
+        assertTrue(startJson.contains("\"PlayMethod\":\"Transcode\""))
     }
 }

@@ -156,6 +156,7 @@ data class DeviceProfileDto(
     @SerialName("MaxStreamingBitrate") val maxStreamingBitrate: Long = 120_000_000L,
     @SerialName("DirectPlayProfiles") val directPlayProfiles: List<DirectPlayProfile> = emptyList(),
     @SerialName("TranscodingProfiles") val transcodingProfiles: List<TranscodingProfile> = emptyList(),
+    @SerialName("CodecProfiles") val codecProfiles: List<CodecProfile> = emptyList(),
     @SerialName("SubtitleProfiles") val subtitleProfiles: List<SubtitleProfile> = emptyList(),
 ) {
     companion object {
@@ -188,6 +189,20 @@ data class DeviceProfileDto(
                     segmentLength = 6,
                 ),
             ),
+            codecProfiles = listOf(
+                CodecProfile(
+                    type = "VideoAudio",
+                    codec = "aac,opus,flac,vorbis,ac3,eac3,dts,dca,truehd,mlp,alac,pcm",
+                    conditions = listOf(
+                        ProfileCondition(
+                            condition = "LessThanEqual",
+                            property = "AudioChannels",
+                            value = "8",
+                            isRequired = false,
+                        ),
+                    ),
+                ),
+            ),
             subtitleProfiles = listOf(
                 SubtitleProfile(format = "srt", method = "External"),
                 SubtitleProfile(format = "vtt", method = "External"),
@@ -198,6 +213,21 @@ data class DeviceProfileDto(
         )
     }
 }
+
+@Serializable
+data class CodecProfile(
+    @SerialName("Type") val type: String,
+    @SerialName("Codec") val codec: String? = null,
+    @SerialName("Conditions") val conditions: List<ProfileCondition> = emptyList(),
+)
+
+@Serializable
+data class ProfileCondition(
+    @SerialName("Condition") val condition: String,
+    @SerialName("Property") val property: String,
+    @SerialName("Value") val value: String,
+    @SerialName("IsRequired") val isRequired: Boolean = false,
+)
 
 @Serializable
 data class DirectPlayProfile(
@@ -282,22 +312,30 @@ data class MediaStream(
         }
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class PlaybackStartInfo(
     @SerialName("ItemId") val itemId: String,
     @SerialName("MediaSourceId") val mediaSourceId: String? = null,
     @SerialName("PlaySessionId") val playSessionId: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
     @SerialName("PositionTicks") val positionTicks: Long = 0L,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
     @SerialName("IsPaused") val isPaused: Boolean = false,
-    @SerialName("PlayMethod") val playMethod: String = "DirectStream",
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
+    @SerialName("CanSeek") val canSeek: Boolean = true,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
+    @SerialName("PlayMethod") val playMethod: String = "DirectPlay",
     @SerialName("AudioStreamIndex") val audioStreamIndex: Int? = null,
     @SerialName("SubtitleStreamIndex") val subtitleStreamIndex: Int? = null,
 )
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class PlaybackStopInfo(
     @SerialName("ItemId") val itemId: String,
     @SerialName("MediaSourceId") val mediaSourceId: String? = null,
     @SerialName("PlaySessionId") val playSessionId: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
     @SerialName("PositionTicks") val positionTicks: Long = 0L,
 )

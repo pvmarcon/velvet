@@ -111,6 +111,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -235,8 +236,35 @@ fun PlayerScreen(
             .build()
 
         // Enable bundled Jellyfin Media3 FFmpeg audio extension renderer (AC3/EAC3/DTS/TrueHD/FLAC/Opus Direct Play!)
+        // + software decoder fallback + Dolby Vision -> HEVC base-layer fallback (c2.android.hevc.decoder)
+        val dolbyVisionFallbackSelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val primary = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                mimeType,
+                requiresSecureDecoder,
+                requiresTunnelingDecoder,
+            )
+            if (mimeType == MimeTypes.VIDEO_DOLBY_VISION) {
+                val hevcFallbacks = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    MimeTypes.VIDEO_H265,
+                    requiresSecureDecoder,
+                    requiresTunnelingDecoder,
+                )
+                if (primary.isEmpty()) {
+                    // Device has no Dolby Vision decoder: decode the HEVC HDR10/SDR base layer instead,
+                    // ensuring c2.android.hevc.decoder is always available as software fallback.
+                    hevcFallbacks.sortedByDescending { it.name.equals("c2.android.hevc.decoder", ignoreCase = true) }
+                } else {
+                    (primary + hevcFallbacks).distinctBy { it.name }
+                }
+            } else {
+                primary
+            }
+        }
+
         val renderersFactory = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(dolbyVisionFallbackSelector)
 
         ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
@@ -454,6 +482,7 @@ fun PlayerScreen(
             isHlsFallback = true
             hasTriggeredAudioFallback = true
             playModeLabel = if (!audioDirectlySupported && !forceHls) "HLS · AAC" else "HLS"
+            val sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type == "Video" }?.codec
             JellyfinUrlBuilder.hlsTranscodeUrl(
                 serverUrl = session.serverUrl,
                 itemId = currentItemId,
@@ -464,6 +493,7 @@ fun PlayerScreen(
                 maxBitrateBps = session.maxBitrateMbps * 1_000_000L,
                 audioStreamIndex = effectiveAudioIdx,
                 subtitleStreamIndex = hlsBurnSubIdx,
+                sourceVideoCodec = sourceVideoCodec,
             )
         }
 

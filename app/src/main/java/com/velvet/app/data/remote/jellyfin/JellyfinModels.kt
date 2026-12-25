@@ -170,6 +170,15 @@ data class DeviceProfileDto(
             ),
             transcodingProfiles = listOf(
                 TranscodingProfile(
+                    container = "mp4",
+                    type = "Video",
+                    videoCodec = "hevc",
+                    audioCodec = "aac,mp3,ac3,eac3,opus,flac",
+                    protocol = "hls",
+                    context = "Streaming",
+                    segmentLength = 6,
+                ),
+                TranscodingProfile(
                     container = "ts",
                     type = "Video",
                     videoCodec = "h264",

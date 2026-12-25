@@ -193,4 +193,39 @@ class AudioAndUpdateTest {
         assertEquals(0, AudioCapabilityHelper.embeddedSubtitleOrdinal(streams[4], subStreams))
         assertEquals(1, AudioCapabilityHelper.embeddedSubtitleOrdinal(streams[5], subStreams))
     }
+
+    @Test
+    fun `HEVC HLS transcoding profile and URL use fMP4 container while H264 uses ts`() {
+        val profile = com.velvet.app.data.remote.jellyfin.DeviceProfileDto.defaultAndroid()
+        val hevcProfile = profile.transcodingProfiles.firstOrNull { it.videoCodec.contains("hevc") }
+        assertNotNull(hevcProfile)
+        assertEquals("mp4", hevcProfile!!.container)
+        assertEquals("hls", hevcProfile.protocol)
+
+        val hevcUrl = com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder.hlsTranscodeUrl(
+            serverUrl = "https://jf.example.com",
+            itemId = "item1",
+            mediaSourceId = "ms1",
+            accessToken = "tok",
+            deviceId = "dev1",
+            playSessionId = "ps1",
+            maxBitrateBps = 40_000_000L,
+            sourceVideoCodec = "hevc",
+        )
+        assertTrue(hevcUrl.contains("SegmentContainer=mp4"))
+        assertTrue(hevcUrl.contains("VideoCodec=hevc,h264"))
+
+        val h264Url = com.velvet.app.data.remote.jellyfin.JellyfinUrlBuilder.hlsTranscodeUrl(
+            serverUrl = "https://jf.example.com",
+            itemId = "item1",
+            mediaSourceId = "ms1",
+            accessToken = "tok",
+            deviceId = "dev1",
+            playSessionId = "ps1",
+            maxBitrateBps = 40_000_000L,
+            sourceVideoCodec = "h264",
+        )
+        assertTrue(h264Url.contains("SegmentContainer=ts"))
+        assertTrue(h264Url.contains("VideoCodec=h264"))
+    }
 }

@@ -127,20 +127,22 @@ object JellyfinUrlBuilder {
         maxBitrateBps: Long,
         audioStreamIndex: Int? = null,
         subtitleStreamIndex: Int? = null,
+        sourceVideoCodec: String? = null,
     ): String {
         val base = serverUrl.trimEnd('/')
         val ms = mediaSourceId ?: itemId
+        val isHevc = sourceVideoCodec?.lowercase()?.trim() in setOf("hevc", "h265")
         val params = buildList {
             add("MediaSourceId=$ms")
             add("DeviceId=$deviceId")
             add("api_key=$accessToken")
-            add("VideoCodec=h264")
+            add("VideoCodec=${if (isHevc) "hevc,h264" else "h264"}")
             add("AudioCodec=aac,mp3")
             add("VideoBitrate=${(maxBitrateBps - 384_000L).coerceAtLeast(1_000_000L)}")
             add("AudioBitrate=384000")
             add("MaxStreamingBitrate=$maxBitrateBps")
             add("TranscodingMaxAudioChannels=2")
-            add("SegmentContainer=ts")
+            add("SegmentContainer=${if (isHevc) "mp4" else "ts"}")
             add("MinSegments=1")
             if (!playSessionId.isNullOrBlank()) add("PlaySessionId=$playSessionId")
             if (audioStreamIndex != null) add("AudioStreamIndex=$audioStreamIndex")

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -206,6 +207,8 @@ fun PlayerScreen(
         mutableFloatStateOf(settings.subtitleBottomPaddingFraction.coerceIn(0.00f, 0.45f))
     }
     var isAdjustingSubPosition by remember { mutableStateOf(false) }
+    var showExternalPicker by remember { mutableStateOf(false) }
+    var forceInternalPlayer by remember { mutableStateOf(false) }
 
     fun flashHud(message: String) {
         hudToastJob?.cancel()
@@ -386,6 +389,29 @@ fun PlayerScreen(
         appliedInitialDirectAudio = false
         appliedInitialSubtitle = false
         val session = preferencesStore.currentSession()
+
+        // If user selected VLC, MX Player, or Chooser as default video player in Settings, launch it directly!
+        if (!forceInternalPlayer && session.externalPlayer != "internal") {
+            val target = ExternalPlayerTarget.fromId(session.externalPlayer)
+            val result = ExternalPlayerLauncher.launchForItem(
+                context = context,
+                target = target,
+                itemId = currentItemId,
+                jellyfinRepository = jellyfinRepository,
+                downloadRepository = downloadRepository,
+                session = session,
+                overridePositionMs = overrideStartMs,
+            )
+            result.onSuccess {
+                isBuffering = false
+                onBack()
+            }.onFailure { err ->
+                errorText = err.message ?: "Não foi possível abrir o player externo (${target.label})"
+                isBuffering = false
+            }
+            return@withLock
+        }
+
         playbackSpeed = session.defaultPlaybackSpeed
         exoPlayer.setPlaybackSpeed(playbackSpeed)
 
@@ -1089,9 +1115,18 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(errorText!!, color = palette.textPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text(errorText.orEmpty(), color = palette.textPrimary, style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (!isHlsFallback && !isOffline) {
+                        if (settings.externalPlayer != "internal" && !forceInternalPlayer) {
+                            VelvetGlassButton(
+                                text = "Usar Player Interno",
+                                accentTint = true,
+                                onClick = {
+                                    forceInternalPlayer = true
+                                    scope.launch { startStream(forceHls = false) }
+                                },
+                            )
+                        } else if (!isHlsFallback && !isOffline) {
                             VelvetGlassButton(
                                 text = "Usar Transcode HLS",
                                 accentTint = true,
@@ -1193,6 +1228,16 @@ fun PlayerScreen(
                         onClick = {
                             tracksSheetTab = if (isOffline) "style" else "tracks"
                             showTracksSheet = true
+                        },
+                        size = 38.dp,
+                    )
+
+                    VelvetGlassIconButton(
+                        icon = Icons.Rounded.OpenInNew,
+                        contentDescription = "Abrir no VLC ou MX Player",
+                        onClick = {
+                            exoPlayer.pause()
+                            showExternalPicker = true
                         },
                         size = 38.dp,
                     )
@@ -1782,6 +1827,72 @@ fun PlayerScreen(
                                 text = "Personalizar Legendas",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // External Player Handoff Modal (VLC / MX Player / Outro app at current position)
+        if (showExternalPicker) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable { showExternalPicker = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassPanel(
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .fillMaxWidth(0.86f)
+                        .clickable(enabled = false) {},
+                    shape = RoundedCornerShape(6.dp),
+                    strong = true,
+                    contentPadding = PaddingValues(18.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Continuar em player externo",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                        )
+                        Text(
+                            text = "Abre o vídeo em ${formatDuration(maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), positionMs))} (DirectPlay).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                        )
+                        listOf(
+                            ExternalPlayerTarget.VLC,
+                            ExternalPlayerTarget.MX_PLAYER,
+                            ExternalPlayerTarget.CHOOSER,
+                        ).forEach { target ->
+                            VelvetGlassButton(
+                                text = target.label,
+                                icon = Icons.Rounded.OpenInNew,
+                                onClick = {
+                                    showExternalPicker = false
+                                    val handoffPosMs = maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), positionMs)
+                                    scope.launch {
+                                        teardownActiveSession(handoffPosMs)
+                                        val session = preferencesStore.currentSession()
+                                        ExternalPlayerLauncher.launchForItem(
+                                            context = context,
+                                            target = target,
+                                            itemId = currentItemId,
+                                            jellyfinRepository = jellyfinRepository,
+                                            downloadRepository = downloadRepository,
+                                            session = session,
+                                            overridePositionMs = handoffPosMs,
+                                        ).onSuccess {
+                                            onBack()
+                                        }.onFailure { err ->
+                                            flashHud(err.message ?: "App não encontrado")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

@@ -27,10 +27,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
@@ -52,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +71,8 @@ import com.velvet.app.ui.components.VelvetGlassButton
 import com.velvet.app.ui.components.VelvetGlassChip
 import com.velvet.app.ui.components.VelvetGlassIconButton
 import com.velvet.app.ui.components.VelvetPrimaryButton
+import com.velvet.app.ui.screens.player.ExternalPlayerLauncher
+import com.velvet.app.ui.screens.player.ExternalPlayerTarget
 import com.velvet.app.ui.theme.VelvetColors
 import kotlinx.coroutines.launch
 
@@ -80,6 +85,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onPlayItem: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val palette = VelvetColors.current
     val scope = rememberCoroutineScope()
     val session by jellyfinRepository.sessionFlow.collectAsState(initial = null)
@@ -93,6 +99,7 @@ fun DetailScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var externalPlayerTargetItemId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
@@ -304,6 +311,14 @@ fun DetailScreen(
                                 onClick = { playTargetId?.let(onPlayItem) },
                                 modifier = Modifier.weight(1f),
                             )
+
+                            if (playTargetId != null) {
+                                VelvetGlassIconButton(
+                                    icon = Icons.Rounded.OpenInNew,
+                                    contentDescription = "Abrir no VLC ou MX Player",
+                                    onClick = { externalPlayerTargetItemId = playTargetId },
+                                )
+                            }
 
                             if (!isSeries) {
                                 val dlStatus = downloadState?.downloadStatus
@@ -583,6 +598,68 @@ fun DetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+
+                externalPlayerTargetItemId?.let { targetItemId ->
+                    val currentSession = session
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .clickable { externalPlayerTargetItemId = null },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GlassPanel(
+                            modifier = Modifier
+                                .widthIn(max = 360.dp)
+                                .fillMaxWidth(0.86f)
+                                .clickable(enabled = false) {},
+                            shape = RoundedCornerShape(6.dp),
+                            strong = true,
+                            contentPadding = PaddingValues(18.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "Abrir em player externo",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary,
+                                )
+                                Text(
+                                    text = "Reprodução direta (DirectPlay) mantendo posição e legenda externa.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                )
+                                listOf(
+                                    ExternalPlayerTarget.VLC,
+                                    ExternalPlayerTarget.MX_PLAYER,
+                                    ExternalPlayerTarget.CHOOSER,
+                                ).forEach { target ->
+                                    VelvetGlassButton(
+                                        text = target.label,
+                                        icon = Icons.Rounded.OpenInNew,
+                                        onClick = {
+                                            externalPlayerTargetItemId = null
+                                            if (currentSession != null) {
+                                                scope.launch {
+                                                    ExternalPlayerLauncher.launchForItem(
+                                                        context = context,
+                                                        target = target,
+                                                        itemId = targetItemId,
+                                                        jellyfinRepository = jellyfinRepository,
+                                                        downloadRepository = downloadRepository,
+                                                        session = currentSession,
+                                                    ).onFailure { err ->
+                                                        statusMessage = err.message ?: "Não foi possível abrir o player externo"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -522,6 +522,18 @@ private fun PlaybackSettingsSubscreen(
         item(key = "behavior") {
             LinearSectionGroup(title = "Comportamento do player") {
                 ChipSelectorRow(
+                    title = "Reprodutor de vídeo",
+                    options = listOf(
+                        "internal" to "Velvet",
+                        "vlc" to "VLC",
+                        "mxplayer" to "MX Player",
+                        "chooser" to "Perguntar",
+                    ),
+                    selected = session.externalPlayer,
+                    onSelect = { scope.launch { preferencesStore.updatePlaybackSettings(externalPlayer = it) } },
+                )
+                LinearHairlineDivider()
+                ChipSelectorRow(
                     title = "Orientação do player",
                     options = listOf("auto" to "Auto", "landscape" to "Paisagem", "portrait" to "Retrato"),
                     selected = session.playerOrientation,

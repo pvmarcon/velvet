@@ -67,6 +67,7 @@ data class VelvetSessionState(
     val subtitleFont: String = "sans_bold", // sans_bold, serif, sans, mono
     val subtitleBottomPaddingFraction: Float = 0.08f, // 0.00..0.45 (vertical position)
     val playerResizeMode: String = "fit", // fit, zoom, fill
+    val externalPlayer: String = "internal", // internal, vlc, mxplayer, chooser
 
     // Downloads & Updates
     val downloadQualityMbps: Int = 0, // 0 = Original
@@ -115,6 +116,7 @@ class PreferencesStore(private val context: Context) {
         val DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
         val PLAYER_ORIENTATION = stringPreferencesKey("player_orientation")
         val PLAYER_RESIZE_MODE = stringPreferencesKey("player_resize_mode")
+        val EXTERNAL_PLAYER = stringPreferencesKey("external_player")
         val ASK_RESUME_OR_RESTART = booleanPreferencesKey("ask_resume_or_restart")
         val AUTO_PLAY_NEXT_EPISODE = booleanPreferencesKey("auto_play_next_episode")
         val ENABLE_HAPTICS = booleanPreferencesKey("enable_haptics")
@@ -164,6 +166,7 @@ class PreferencesStore(private val context: Context) {
             defaultPlaybackSpeed = prefs[Keys.DEFAULT_PLAYBACK_SPEED] ?: 1.0f,
             playerOrientation = prefs[Keys.PLAYER_ORIENTATION] ?: "landscape",
             playerResizeMode = prefs[Keys.PLAYER_RESIZE_MODE] ?: "fit",
+            externalPlayer = prefs[Keys.EXTERNAL_PLAYER] ?: "internal",
             askResumeOrRestart = prefs[Keys.ASK_RESUME_OR_RESTART] ?: false,
             autoPlayNextEpisode = prefs[Keys.AUTO_PLAY_NEXT_EPISODE] ?: true,
             enableHaptics = prefs[Keys.ENABLE_HAPTICS] ?: true,
@@ -257,6 +260,7 @@ class PreferencesStore(private val context: Context) {
         defaultPlaybackSpeed: Float? = null,
         playerOrientation: String? = null,
         playerResizeMode: String? = null,
+        externalPlayer: String? = null,
         askResumeOrRestart: Boolean? = null,
         autoPlayNextEpisode: Boolean? = null,
         enableHaptics: Boolean? = null,
@@ -276,6 +280,7 @@ class PreferencesStore(private val context: Context) {
             defaultPlaybackSpeed?.let { p[Keys.DEFAULT_PLAYBACK_SPEED] = it }
             playerOrientation?.let { p[Keys.PLAYER_ORIENTATION] = it }
             playerResizeMode?.let { p[Keys.PLAYER_RESIZE_MODE] = it }
+            externalPlayer?.let { p[Keys.EXTERNAL_PLAYER] = it }
             askResumeOrRestart?.let { p[Keys.ASK_RESUME_OR_RESTART] = it }
             autoPlayNextEpisode?.let { p[Keys.AUTO_PLAY_NEXT_EPISODE] = it }
             enableHaptics?.let { p[Keys.ENABLE_HAPTICS] = it }

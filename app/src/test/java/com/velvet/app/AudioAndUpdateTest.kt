@@ -274,4 +274,30 @@ class AudioAndUpdateTest {
         assertTrue(startJson.contains("\"PositionTicks\":0"))
         assertTrue(startJson.contains("\"PlayMethod\":\"Transcode\""))
     }
+
+    @Test
+    fun `external player target parsing and SRT subtitle URL work cleanly`() {
+        assertEquals("internal", com.velvet.app.data.local.VelvetSessionState().externalPlayer)
+        assertEquals(
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.VLC,
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.fromId("vlc"),
+        )
+        assertEquals(
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.MX_PLAYER,
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.fromId("mxplayer"),
+        )
+        assertEquals(
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.INTERNAL,
+            com.velvet.app.ui.screens.player.ExternalPlayerTarget.fromId("unknown"),
+        )
+
+        val srtUrl = com.velvet.app.ui.screens.player.ExternalPlayerLauncher.buildExternalSubtitleSrtUrl(
+            serverUrl = "https://jf.example.com/",
+            itemId = "item42",
+            mediaSourceId = "ms42",
+            subIndex = 0,
+            accessToken = "tok123",
+        )
+        assertEquals("https://jf.example.com/Videos/item42/ms42/Subtitles/0/0/Stream.srt?api_key=tok123", srtUrl)
+    }
 }
